@@ -37,7 +37,7 @@ The canonical pending-booking payment API uses `POST /api/payments/initialize` w
 
 ## Seed scripts
 
-`npm run seed:admin` requires `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`. The password must be at least 8 characters and include lowercase/uppercase letters, a number, and a symbol. It is hashed with bcrypt, never printed, and an existing non-admin account is never promoted.
+`npm run seed:admin` requires `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`. The password must be at least 8 characters and include lowercase/uppercase letters, a number, and a symbol. It is hashed with bcrypt, never printed, and an existing non-admin account is never promoted. The seed script uses `MONGODB_DNS_SERVERS` if configured, just like the backend connection.
 
 `npm run seed:demo` creates one marked Lagos–Ibadan route and trip using stable demo keys, leaving existing records untouched on reruns. It refuses to run when `NODE_ENV=production` unless explicitly invoked as `npm run seed:demo -- --force`. Keep the `.env.example` placeholders out of real credentials.
 

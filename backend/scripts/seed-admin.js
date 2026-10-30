@@ -2,6 +2,7 @@ require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const User = require('../src/models/User');
+const configureMongoDns = require('../src/config/configureMongoDns');
 
 const seedAdmin = async () => {
   const { MONGO_URI, SEED_ADMIN_NAME, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD } = process.env;
@@ -12,6 +13,7 @@ const seedAdmin = async () => {
     throw new Error('SEED_ADMIN_PASSWORD must be at least 8 characters and include lower/uppercase letters, a number, and a symbol');
   }
 
+  configureMongoDns();
   await mongoose.connect(MONGO_URI);
   try {
     const email = SEED_ADMIN_EMAIL.trim().toLowerCase();
