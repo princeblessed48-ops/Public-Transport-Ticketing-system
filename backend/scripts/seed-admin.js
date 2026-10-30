@@ -8,8 +8,8 @@ const seedAdmin = async () => {
   if (!MONGO_URI || !SEED_ADMIN_NAME || !SEED_ADMIN_EMAIL || !SEED_ADMIN_PASSWORD) {
     throw new Error('MONGO_URI, SEED_ADMIN_NAME, SEED_ADMIN_EMAIL, and SEED_ADMIN_PASSWORD are required');
   }
-  if (SEED_ADMIN_PASSWORD.length < 16 || !/[a-z]/.test(SEED_ADMIN_PASSWORD) || !/[A-Z]/.test(SEED_ADMIN_PASSWORD) || !/\d/.test(SEED_ADMIN_PASSWORD) || !/[^A-Za-z0-9]/.test(SEED_ADMIN_PASSWORD)) {
-    throw new Error('SEED_ADMIN_PASSWORD must be at least 16 characters and include lower/uppercase letters, a number, and a symbol');
+  if (SEED_ADMIN_PASSWORD.length < 8 || !/[a-z]/.test(SEED_ADMIN_PASSWORD) || !/[A-Z]/.test(SEED_ADMIN_PASSWORD) || !/\d/.test(SEED_ADMIN_PASSWORD) || !/[^A-Za-z0-9]/.test(SEED_ADMIN_PASSWORD)) {
+    throw new Error('SEED_ADMIN_PASSWORD must be at least 8 characters and include lower/uppercase letters, a number, and a symbol');
   }
 
   await mongoose.connect(MONGO_URI);
