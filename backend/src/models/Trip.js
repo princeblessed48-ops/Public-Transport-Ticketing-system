@@ -1,8 +1,17 @@
 const mongoose = require('mongoose');
+const vehicleLayouts = require('../../../shared/vehicleLayouts.json');
 
 const tripSchema = new mongoose.Schema(
   {
     route: { type: mongoose.Schema.Types.ObjectId, ref: 'Route', required: true },
+    vehicleType: {
+      type: String,
+      default: null,
+      validate: {
+        validator: (value) => value === null || Object.prototype.hasOwnProperty.call(vehicleLayouts, value),
+        message: 'Vehicle type is not supported'
+      }
+    },
     departureTime: { type: Date, required: true },
     arrivalTime: { type: Date, required: true },
     availableSeats: { type: Number, required: true, min: 0 },

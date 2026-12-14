@@ -165,6 +165,52 @@ describe('Paystack ticket lifecycle', () => {
     expect((await Trip.findById(mappedTrip._id)).seatLayout).toMatchObject({ rows: 2, columns: 2 });
   });
 
+  test('vehicle type determines capacity and returned seat map, and protects reserved seats', async () => {
+    const created = await makeRequest(TripController.createTrip, {
+      body: {
+        route: route._id.toString(),
+        departureTime: new Date(Date.now() + 8 * 60 * 60 * 1000),
+        arrivalTime: new Date(Date.now() + 10 * 60 * 60 * 1000),
+        vehicleType: 'sharon-16'
+      }
+    });
+
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({
+      vehicleType: 'sharon-16',
+      totalSeats: 12,
+      availableSeats: 12,
+      seatLayout: { rows: 4, columns: 4 }
+    });
+
+    const details = await makeRequest(TripController.getTrip, {
+      params: { id: created.body.data._id }
+    });
+    expect(details.body.data.seatMap).toMatchObject({
+      label: 'Sharon minibus — custom 16-seat 4×4 layout',
+      seats: expect.arrayContaining([expect.objectContaining({ number: '3-4', type: 'combined' })])
+    });
+    expect(details.body.data.seatMap.seats).toHaveLength(12);
+
+    const invalidSeat = await makeRequest(TicketController.createTicket, {
+      body: { trip: created.body.data._id, quantity: 1, seats: ['8'] },
+      user: { id: passenger._id.toString(), role: 'passenger' }
+    });
+    expect(invalidSeat.status).toBe(400);
+
+    const booking = await makeRequest(TicketController.createTicket, {
+      body: { trip: created.body.data._id, quantity: 1, seats: ['3-4'] },
+      user: { id: passenger._id.toString(), role: 'passenger' }
+    });
+    expect(booking.status).toBe(201);
+
+    const changeLayout = await makeRequest(TripController.updateTrip, {
+      params: { id: created.body.data._id },
+      body: { vehicleType: 'sienna' }
+    });
+    expect(changeLayout.status).toBe(409);
+  });
+
   test('concurrent bookings cannot take the last seat twice', async () => {
     await Trip.updateOne({ _id: trip._id }, { availableSeats: 1, totalSeats: 1 });
     const results = await Promise.all([book(), book()]);

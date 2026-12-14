@@ -6,30 +6,20 @@ import Notice from "../../components/common/Notice";
 import StatusBadge from "../../components/common/StatusBadge";
 import { EmptyState, LoadingState } from "../../components/common/PageStates";
 import { formatMoney } from "../../utils/money";
+import { expandVehicleLayout } from "../../utils/vehicleLayouts";
 
 const money = (value) => formatMoney(value);
-const passengerSeatsFor16SeatBus = [
-  "3-4",
-  "5",
-  "6",
-  "7",
-  "9",
-  "10",
-  "11",
-  "12",
-  "13",
-  "14",
-  "15",
-  "16",
-];
-const seatRowsFor16SeatBus = [
-  ["driver-1", "driver-2", "3-4", "3-4"],
+const legacyFourByFourRows = [
+  ["driver-1", "driver-2", "3-4", null],
   ["5", "6", "7", null],
   ["9", "10", "11", "12"],
   ["13", "14", "15", "16"],
 ];
 const getSeatNumbers = (seatMap) => {
-  if (seatMap.rows === 4 && seatMap.columns === 4) return passengerSeatsFor16SeatBus;
+  if (seatMap.seats) return seatMap.seats.map((seat) => seat.number);
+  if (seatMap.rows === 4 && seatMap.columns === 4) {
+    return ["3-4", "5", "6", "7", "9", "10", "11", "12", "13", "14", "15", "16"];
+  }
   return Array.from({ length: seatMap.rows * seatMap.columns }, (_, index) =>
     `${Math.floor(index / seatMap.columns) + 1}${String.fromCharCode(65 + (index % seatMap.columns))}`,
   );
@@ -45,6 +35,15 @@ const date = (value) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
+
+const getSeatPosition = (row, columnIndex) => {
+  const aisleIndex = row.indexOf("aisle");
+  if (aisleIndex < 0) {
+    if (row.length > 2 && columnIndex > 0 && columnIndex < row.length - 1) return "middle";
+    return "window";
+  }
+  return Math.abs(columnIndex - aisleIndex) === 1 ? "aisle" : "window";
+};
 function PageTitle({ eyebrow, title, children }) {
   return (
     <div className="page-title">
@@ -394,6 +393,11 @@ export function TripDetails() {
       </main>
     );
   const route = trip.route || {};
+  const vehicleLayout = trip.vehicleType ? expandVehicleLayout(trip.vehicleType) : null;
+  const vehicleSeatRows = trip.seatMap?.seatRows || vehicleLayout?.rows;
+  const seatMapRows = vehicleSeatRows || (trip.seatMap.rows === 4 && trip.seatMap.columns === 4
+    ? legacyFourByFourRows
+    : null);
   return (
     <main className="page-shell narrow">
       <Link className="back-link" to="/trips">
@@ -448,30 +452,53 @@ export function TripDetails() {
         </label>
         {trip.seatMap && <section className="seat-map-section" aria-label="Seat map">
           <div className="section-heading"><h2>Choose {quantity} seat{quantity === 1 ? "" : "s"}</h2><span>{selectedSeats.length} of {quantity} selected</span></div>
+          {(vehicleLayout || vehicleSeatRows) && <p className="vehicle-layout-label">{trip.seatMap.label || vehicleLayout?.label}</p>}
+          <div className="seat-map-front"><span>FRONT</span><span>DOOR →</span></div>
           <div className="seat-map" style={{ "--seat-columns": trip.seatMap.columns }}>
-            {trip.seatMap.rows === 4 && trip.seatMap.columns === 4
-              ? seatRowsFor16SeatBus.flatMap((row, rowIndex) => row.map((seatNumber, columnIndex) => {
-                  if (seatNumber === null) {
-                    return <span className="seat-button unavailable-seat" aria-label="No seat 8" key={`empty-${rowIndex}-${columnIndex}`}>—</span>;
-                  }
-                  if (seatNumber.startsWith("driver-")) {
-                    const number = seatNumber.slice(-1);
-                    return <button type="button" className="seat-button occupied" aria-label={`Seat ${number}, reserved for driver`} disabled key={seatNumber}>{number}<br/><small>Driver</small></button>;
-                  }
-                  if (seatNumber === "3-4" && columnIndex === 3) return null;
-                  const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
-                  const selected = selectedSeats.includes(seatNumber);
-                  const isCombinedSeat = seatNumber === "3-4";
-                  return <button type="button" className={`seat-button${isCombinedSeat ? " combined-seat" : ""}${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} style={isCombinedSeat ? { gridColumn: "span 2" } : undefined} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || !maxQuantity || (!selected && selectedSeats.length >= quantity)} key={isCombinedSeat ? "seat-3-4" : seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{isCombinedSeat ? "3 & 4" : seatNumber}</button>;
-                }))
+            {seatMapRows
+              ? seatMapRows.flatMap((row, rowIndex) => row.map((cell, columnIndex) => {
+                const position = getSeatPosition(row, columnIndex);
+                const gridStyle = { gridRow: rowIndex + 1, gridColumn: columnIndex + 1 };
+                if (cell === null || cell === undefined) {
+                  const legacySeatEight = !vehicleLayout && rowIndex === 1 && columnIndex === 3;
+                  return <span className="seat-map-spacer" aria-label={legacySeatEight ? "No seat 8" : undefined} aria-hidden={legacySeatEight ? undefined : "true"} style={gridStyle} key={`blank-${rowIndex}-${columnIndex}`} />;
+                }
+                if (cell === "aisle") {
+                  return <span className="seat-map-aisle" aria-hidden="true" style={gridStyle} key={`aisle-${rowIndex}-${columnIndex}`} />;
+                }
+                if (typeof cell === "string" && cell.startsWith("driver")) {
+                  return <span className="seat-map-driver" aria-label="Driver seat, unavailable" style={gridStyle} key={`driver-${rowIndex}-${columnIndex}`}><span aria-hidden="true">◉</span><small>Driver</small></span>;
+                }
+                const seat = typeof cell === "object" ? cell : { number: cell, type: "passenger" };
+                const seatNumber = String(seat.number);
+                const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                const selected = selectedSeats.includes(seatNumber);
+                const wide = seat.type === "combined";
+                const seatStyle = wide ? { ...gridStyle, gridColumn: `${columnIndex + 1} / span 2` } : gridStyle;
+                return <button
+                  type="button"
+                  className={`seat-button${wide ? " combined-seat" : ""}${seat.type === "fold-down" ? " fold-down-seat" : ""}${occupied ? " occupied" : ""}${selected ? " selected" : ""}`}
+                  style={seatStyle}
+                  data-position={position}
+                  aria-label={`Seat ${seatNumber}, ${position}, ${occupied ? "booked" : selected ? "selected" : "available"}`}
+                  aria-pressed={selected}
+                  disabled={occupied || !maxQuantity || (!selected && selectedSeats.length >= quantity)}
+                  key={`${rowIndex}-${columnIndex}-${seatNumber}`}
+                  onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}
+                >{seatNumber}</button>;
+              }))
               : Array.from({ length: trip.seatMap.rows * trip.seatMap.columns }, (_, index) => {
-                  const seatNumber = `${Math.floor(index / trip.seatMap.columns) + 1}${String.fromCharCode(65 + (index % trip.seatMap.columns))}`;
-                  const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
-                  const selected = selectedSeats.includes(seatNumber);
-                  return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || !maxQuantity || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
-                })}
+                const seatNumber = `${Math.floor(index / trip.seatMap.columns) + 1}${String.fromCharCode(65 + (index % trip.seatMap.columns))}`;
+                const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                const selected = selectedSeats.includes(seatNumber);
+                return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}, ${occupied ? "booked" : selected ? "selected" : "available"}`} aria-pressed={selected} disabled={occupied || !maxQuantity || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
+              })}
           </div>
-          <div className="seat-legend"><span><i className="seat-key available" />Available</span><span><i className="seat-key selected" />Selected</span><span><i className="seat-key occupied" />Unavailable</span></div>
+          {(trip.seatMap.toilet || trip.seatMap.luggage) && <div className="vehicle-layout-features">
+            {trip.seatMap.luggage && <span>Luggage bay</span>}
+            {trip.seatMap.toilet && <span>Toilet</span>}
+          </div>}
+          <div className="seat-legend"><span><i className="seat-key available" />Available</span><span><i className="seat-key selected" />Selected</span><span><i className="seat-key occupied" />Booked</span><span><i className="seat-map-driver-key" />Driver</span></div>
         </section>}
         <div className="price-summary">
           <span>{money(route.fare)} × {quantity}</span>

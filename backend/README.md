@@ -170,9 +170,9 @@ Routes with the existing explicit `fare` shape remain supported. When coordinate
 | DELETE | `/api/trips/:id` | Admin | Delete a trip. |
 
 Dates must be valid date strings, for example `2026-10-01T08:00:00.000Z`.
-Trip reads accept `origin`, `destination`, `date` (a UTC calendar day) or `from`/`to`, `minSeats`, and `sort=departure|price`, in addition to status/route and pagination. Trips with a seat layout return `seatMap` from `GET /api/trips/:id`; bookings must submit exactly `quantity` unique seat IDs in `seats`.
+Trip reads accept `origin`, `destination`, `date` (a UTC calendar day) or `from`/`to`, `minSeats`, and `sort=departure|price`, in addition to status/route and pagination. Trips with a seat layout return `seatMap` from `GET /api/trips/:id`; vehicle-backed maps include their configured seat rows, passenger-seat IDs, and vehicle label. Bookings must submit exactly `quantity` unique seat IDs in `seats`.
 
-Optional `seatLayout: { "rows", "columns" }` enables assigned seats; capacity is rows × columns.
+Admins may create a vehicle-backed trip by sending `vehicleType` instead of `availableSeats`. Supported values are `sienna`, `sharon-12`, `sharon-16`, `hiace-18`, `coaster-30`, `marcopolo-45`, `marcopolo-59`, `luxury-2x1`, and `peugeot-7`. The server derives passenger capacity and valid seat IDs from `shared/vehicleLayouts.json`; the driver seat is excluded from passenger capacity and bookings. Existing manual trips remain supported with `availableSeats`, optionally paired with `seatLayout: { "rows", "columns" }` for legacy assigned-seat maps.
 
 ## Trip reminders
 

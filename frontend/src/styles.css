@@ -1641,19 +1641,41 @@ html {
 }
 .seat-map {
   display: grid;
-  grid-template-columns: repeat(var(--seat-columns), minmax(36px, 52px));
-  justify-content: center;
-  gap: 9px;
-  padding: 18px 8px;
+  grid-template-columns: repeat(var(--seat-columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(44px, auto);
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  gap: clamp(3px, 1vw, 8px);
+  padding: 8px 0 18px;
 }
 .seat-button {
-  min-width: 36px;
-  aspect-ratio: 1.15;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 9px 9px 6px 6px;
   border: 1px solid #458c80;
   background: #fff;
   color: #155e54;
   font-weight: 700;
   cursor: pointer;
+}
+.seat-button::before {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 45%;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  content: "";
+  opacity: 0.35;
+  transform: translateX(-50%);
+}
+.seat-button:focus-visible {
+  outline: 3px solid var(--coral);
+  outline-offset: 2px;
 }
 .seat-button.selected,
 .seat-key.selected {
@@ -1661,11 +1683,15 @@ html {
   border-color: #147d72;
   color: #fff;
 }
+.seat-button.selected::after {
+  content: "✓";
+  margin-left: 3px;
+}
 .seat-button.occupied,
 .seat-key.occupied {
-  background: #d7dde2;
-  border-color: #a9b3bb;
-  color: #5b6670;
+  background: repeating-linear-gradient(135deg, #d7dde2, #d7dde2 5px, #c4cdd4 5px, #c4cdd4 8px);
+  border-color: #87939c;
+  color: #394650;
   cursor: not-allowed;
 }
 .seat-button.unavailable-seat {
@@ -1675,7 +1701,77 @@ html {
   cursor: default;
 }
 .seat-button.combined-seat {
-  min-width: 82px;
+  z-index: 1;
+  min-width: 0;
+}
+.seat-button.fold-down-seat {
+  border-style: dashed;
+}
+.seat-map-front {
+  display: flex;
+  justify-content: space-between;
+  max-width: 520px;
+  margin: 8px auto 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.vehicle-layout-label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+.vehicle-layout-features {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 auto 14px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.vehicle-layout-features span {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.seat-map-spacer,
+.seat-map-aisle,
+.seat-map-driver {
+  min-width: 0;
+  min-height: 44px;
+}
+.seat-map-aisle {
+  border-left: 1px dashed #9aa8ad;
+  border-right: 1px dashed #9aa8ad;
+  background: repeating-linear-gradient(0deg, transparent, transparent 7px, #dfe7e5 7px, #dfe7e5 8px);
+}
+.seat-map-driver {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #87939c;
+  border-radius: 9px 9px 6px 6px;
+  background: #e3e7ea;
+  color: #394650;
+  font-size: 0.72rem;
+}
+.seat-map-driver > span {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.seat-map-driver small {
+  font-size: 0.58rem;
+}
+.seat-map-driver-key {
+  width: 13px;
+  height: 13px;
+  border: 1px solid #87939c;
+  border-radius: 3px;
+  background: #e3e7ea;
 }
 .seat-legend {
   display: flex;
@@ -1696,3 +1792,42 @@ html {
   background: #fff;
 }
 .seat-key.selected { border-color: #147d72; }
+@media (prefers-color-scheme: dark) {
+  .seat-map-section {
+    background: #17252a;
+  }
+  .seat-button {
+    border-color: #75c9b8;
+    background: #243a3e;
+    color: #c6f4e9;
+  }
+  .seat-button.selected {
+    background: #087c6e;
+    border-color: #74dfca;
+    color: #fff;
+  }
+  .seat-button.occupied {
+    background: repeating-linear-gradient(135deg, #39464d, #39464d 5px, #303c42 5px, #303c42 8px);
+    border-color: #9aa8ad;
+    color: #edf2f4;
+  }
+  .seat-map-driver {
+    border-color: #84949b;
+    background: #35434a;
+    color: #f0f3f5;
+  }
+  .seat-map-aisle {
+    border-color: #62777b;
+    background: repeating-linear-gradient(0deg, transparent, transparent 7px, #34494a 7px, #34494a 8px);
+  }
+  .seat-map-driver-key {
+    border-color: #84949b;
+    background: #35434a;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-button {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}

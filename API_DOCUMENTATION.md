@@ -515,7 +515,7 @@ Returns one trip with populated route information.
 
 ### POST `/api/trips`
 
-Creates a new trip. Optional `seatLayout: { "rows": 5, "columns": 8 }` enables assigned seats and requires `availableSeats` to equal the layout capacity.
+Creates a new trip. Choose a supported `vehicleType` to derive passenger capacity and the assigned-seat map from the shared vehicle layout. For legacy/manual trips, `availableSeats` remains required; optional `seatLayout: { "rows": 5, "columns": 8 }` enables the existing generic assigned-seat layout and requires matching capacity.
 
 **Authentication:** Bearer token + Admin role
 
@@ -526,16 +526,17 @@ Creates a new trip. Optional `seatLayout: { "rows": 5, "columns": 8 }` enables a
   "route": "ROUTE_ID",
   "departureTime": "2026-10-01T08:00:00.000Z",
   "arrivalTime": "2026-10-01T09:30:00.000Z",
-  "availableSeats": 30,
-  "seatLayout": { "rows": 5, "columns": 6 },
+  "vehicleType": "coaster-30",
   "status": "scheduled"
 }
 ```
 
 **Validation**
 
-- Route, departure time, arrival time, and available seats are required.
+- Route, departure time, arrival time, and either a supported vehicle type or available seats are required.
 - Route must be a valid existing route ID.
+- Supported vehicle types: `sienna`, `sharon-12`, `sharon-16`, `hiace-18`, `coaster-30`, `marcopolo-45`, `marcopolo-59`, `luxury-2x1`, and `peugeot-7`. Capacity and seat IDs are defined by `shared/vehicleLayouts.json`; driver seats do not count as passenger capacity.
+- Legacy seat-layout capacity must equal `rows × columns`.
 - Arrival time must be later than departure time.
 - Available seats cannot be negative.
 - Status can be `scheduled`, `completed`, or `cancelled`.
@@ -548,7 +549,7 @@ Creates a new trip. Optional `seatLayout: { "rows": 5, "columns": 8 }` enables a
 
 ### PUT `/api/trips/:id`
 
-Updates a trip. A seat layout cannot be resized to exclude or displace existing seat claims.
+Updates a trip. A vehicle layout cannot be changed or removed if doing so would exclude or displace existing seat claims.
 
 **Authentication:** Bearer token + Admin role
 

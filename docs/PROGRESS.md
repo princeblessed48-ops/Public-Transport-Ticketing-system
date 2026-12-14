@@ -217,3 +217,17 @@ Obtain the listed owner confirmations and qualified lawyer review before launch.
 **Verification:** Frontend tests passed: 21 tests across 6 files, including nine layout seat-count checks and seat status/selection event tests. Frontend production build passed and emitted all three demo assets. Local Vite served the demo HTML, CSS, and JavaScript with HTTP 200. Backend tests passed: 62 tests across 10 suites. `git diff --check` and editor diagnostics passed.
 
 **Remaining:** Vehicle configurations are defaults for a standalone visual demo only; adding the other layouts to live paid bookings requires persisting vehicle type and matching server-side seat inventory/validation. Existing passenger bookings continue using their current backend trip layout.
+
+## Live Vehicle Dropdown and Seat Maps
+
+**Status:** Implemented on `feature/hardening-and-payments`.
+
+**Changes:** Added shared definitions for the nine supported vehicle types and derived passenger-seat capacity, valid seat IDs, and row layouts from the selected type. The admin trip form now selects a vehicle instead of entering map rows/columns; manual capacity and legacy maps remain supported. Passenger trip details render the matching vehicle layout, driver/aisle/front/door markers, seat position labels and status, plus luggage/toilet indicators where configured. Booking validation uses the selected vehicle's actual passenger seats, and trip updates reject vehicle changes that would invalidate existing reservations.
+
+**Capacity decisions:** Driver spaces are not bookable or counted as passenger capacity. The custom Sharon 16 4×4 arrangement retains the earlier seat labels and therefore has 12 passenger seats; the Marcopolo 45/59 definitions yield 45/58 passenger seats respectively.
+
+**Files touched:** `shared/vehicleLayouts.json`; backend trip/ticket controllers, trip model, layout service and payment tests; frontend admin/passenger pages, shared-layout utility, styles and tests; root/backend/API documentation; and this report.
+
+**Verification:** Backend `npm test` passed 63 tests across 10 suites. Frontend `npm test` passed 34 tests across 8 files. Frontend `npm run build` passed. `git diff --check` passed.
+
+**Remaining:** Existing trips are not migrated automatically; they retain their current manual or legacy seat map until an admin selects a vehicle type. A change that conflicts with live ticket seat IDs is rejected rather than rewriting ticket assignments.
