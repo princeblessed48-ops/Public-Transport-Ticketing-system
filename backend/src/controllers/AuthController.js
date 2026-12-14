@@ -27,7 +27,7 @@ const registrationResponse = {
 
 const register = async (req, res, next) => {
   try {
-    const { name, email, password, termsAccepted } = req.body;
+    const { name, email, password, confirmPassword, termsAccepted } = req.body;
     if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !name.trim() || !email || !password) {
       return res.status(400).json({ success: false, message: 'Name, email and password are required', data: null });
     }
@@ -36,6 +36,9 @@ const register = async (req, res, next) => {
     }
     if (!isValidPassword(password)) {
       return res.status(400).json({ success: false, message: 'Password must be at least 8 characters and include a letter and a number', data: null });
+    }
+    if (confirmPassword !== undefined && confirmPassword !== password) {
+      return res.status(400).json({ success: false, message: 'Passwords do not match', data: null });
     }
     if (termsAccepted !== true) return res.status(400).json({ success: false, message: 'You must agree to the Terms of Service and Privacy Policy', data: null });
     if (await User.findOne({ email: email.toLowerCase() })) return res.status(201).json(registrationResponse);

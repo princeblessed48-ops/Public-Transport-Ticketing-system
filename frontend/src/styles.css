@@ -1668,6 +1668,15 @@ html {
   color: #5b6670;
   cursor: not-allowed;
 }
+.seat-button.unavailable-seat {
+  border: 1px dashed #a9b3bb;
+  background: transparent;
+  color: #9aa3aa;
+  cursor: default;
+}
+.seat-button.combined-seat {
+  min-width: 82px;
+}
 .seat-legend {
   display: flex;
   flex-wrap: wrap;

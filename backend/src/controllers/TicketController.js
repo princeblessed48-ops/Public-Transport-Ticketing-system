@@ -31,6 +31,10 @@ const createTicket = async (req, res, next) => {
       }
       const validSeat = (seat) => {
         if (typeof seat !== 'string') return false;
+        if (rows === 4 && columns === 4) {
+          const special16Seats = ['3-4', '5', '6', '7', '9', '10', '11', '12', '13', '14', '15', '16'];
+          return special16Seats.includes(seat);
+        }
         const match = seat.match(/^([1-9]\d*)([A-Z])$/);
         if (!match) return false;
         const row = Number(match[1]);

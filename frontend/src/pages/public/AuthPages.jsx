@@ -101,7 +101,9 @@ export function Login() {
 
 export function Register() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: "", email: "", password: "", termsAccepted: false });
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "", termsAccepted: false });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [state, setState] = useState({
     loading: false,
     error: "",
@@ -113,6 +115,11 @@ export function Register() {
       return setState((current) => ({
         ...current,
         error: "Password must be at least 8 characters and include a letter and a number.",
+      }));
+    if (form.password !== form.confirmPassword)
+      return setState((current) => ({
+        ...current,
+        error: "Passwords do not match.",
       }));
     setState({ loading: true, error: "", success: "" });
     try {
@@ -145,15 +152,38 @@ export function Register() {
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
         />
-        <Field
-          label="Password"
-          type="password"
-          minLength="8"
-          pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
-          required
-          value={form.password}
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-        />
+        <label className="field">
+          <span>Password</span>
+          <div className="password-input">
+            <input
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              minLength="8"
+              pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
+              required
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+            />
+            <button type="button" className="password-visibility-toggle" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        </label>
+        <label className="field">
+          <span>Confirm password</span>
+          <div className="password-input">
+            <input
+              type={showConfirmPassword ? "text" : "password"}
+              autoComplete="new-password"
+              required
+              value={form.confirmPassword}
+              onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+            />
+            <button type="button" className="password-visibility-toggle" aria-label={showConfirmPassword ? "Hide confirmed password" : "Show confirmed password"} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword((visible) => !visible)}>
+              {showConfirmPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        </label>
         <p className="field-hint">Use at least 8 characters, including a letter and a number.</p>
         <label className="consent-field"><input type="checkbox" required checked={form.termsAccepted} onChange={(event) => setForm({ ...form, termsAccepted: event.target.checked })} /><span>I agree to the <Link to="/terms">Terms of Service</Link> and <Link to="/privacy">Privacy Policy</Link>.</span></label>
         <button type="submit" className="button button-primary" disabled={state.loading}>

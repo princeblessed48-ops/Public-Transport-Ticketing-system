@@ -128,6 +128,9 @@ const updateTrip = async (req, res, next) => {
       }
       const invalidClaim = liveTickets.some((ticket) => {
         if (!ticket.seatNumber) return true;
+        if (rows === 4 && columns === 4) {
+          return !['3-4', '5', '6', '7', '9', '10', '11', '12', '13', '14', '15', '16'].includes(ticket.seatNumber);
+        }
         const match = ticket.seatNumber.match(/^([1-9]\d*)([A-Z])$/);
         return !match || Number(match[1]) > rows || match[2].charCodeAt(0) - 64 > columns;
       });

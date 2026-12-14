@@ -167,3 +167,15 @@ The final focused backend rerun after the narrow deletion-error guard did not re
 ## Next
 
 Obtain the listed owner confirmations and qualified lawyer review before launch. Determine an approved accounting retention period; no automatic purge is currently configured for ticket/payment records.
+
+## Correction Pass: Account, Session, Seat, and Money Corrections
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Changes:** Removed duplicate Profile routes and Profile navigation entries. Registration now requires matching confirmation passwords, supports show/hide controls for both password fields, and the backend rejects mismatched confirmation passwords when the field is supplied. Authenticated sessions now expire after 60 minutes of inactivity or JWT expiry and continue to support deliberate Sign out. Payment callback/session handling remains authenticated and does not introduce automatic logout after successful payment. Added the special 4x4 bus layout: 1 and 2 are reserved for the driver/conductor, 3 and 4 are represented as one combined passenger seat, seat 8 is omitted, and seats 9-16 remain labelled normally. Money values now use Nigerian comma and decimal formatting, for example `₦1,234.50`; numeric values remain Naira-based in MongoDB and kobo is used only at Paystack settlement boundaries.
+
+**Files touched:** `frontend/src/App.jsx`, `frontend/src/components/layout/Navbar.jsx`, `frontend/src/context/AuthContext.jsx`, `frontend/src/pages/public/AuthPages.jsx`, `frontend/src/pages/public/AuthPages.test.jsx`, `frontend/src/pages/passenger/PassengerPages.jsx`, `frontend/src/pages/passenger/TicketDetail.jsx`, `frontend/src/pages/admin/AdminPages.jsx`, `frontend/src/utils/money.js`, `frontend/src/styles.css`, `backend/src/controllers/AuthController.js`, `backend/src/controllers/TicketController.js`, `backend/src/controllers/TripController.js`, and this report.
+
+**Verification:** Backend `npm test` passed 62 tests across 10 suites. Frontend `npm test` passed 5 tests across 2 suites. Frontend `npm run build` passed. `git diff --check` passed. The 60-minute inactivity behavior is implemented from page activity events and was not tested in a live browser session.
+
+**Remaining:** Live Paystack checkout/refunds and live payment callback behavior require deployed credentials and could not be exercised. The final seat count and combined-seat semantics should be visually confirmed in the 4x4 seat map on the deployed UI.

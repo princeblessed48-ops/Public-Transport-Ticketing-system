@@ -5,8 +5,9 @@ import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
 import StatusBadge from "../../components/common/StatusBadge";
 import { EmptyState, LoadingState } from "../../components/common/PageStates";
+import { formatMoney } from "../../utils/money";
 
-const money = (value) => `₦${Number(value || 0).toLocaleString()}`;
+const money = (value) => formatMoney(value);
 const date = (value) =>
   new Date(value).toLocaleString([], {
     dateStyle: "medium",
@@ -365,12 +366,29 @@ export function TripDetails() {
         {trip.seatMap && <section className="seat-map-section" aria-label="Seat map">
           <div className="section-heading"><h2>Choose {quantity} seat{quantity === 1 ? "" : "s"}</h2><span>{selectedSeats.length} of {quantity} selected</span></div>
           <div className="seat-map" style={{ "--seat-columns": trip.seatMap.columns }}>
-            {Array.from({ length: trip.seatMap.rows * trip.seatMap.columns }, (_, index) => {
-              const seatNumber = `${Math.floor(index / trip.seatMap.columns) + 1}${String.fromCharCode(65 + (index % trip.seatMap.columns))}`;
-              const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
-              const selected = selectedSeats.includes(seatNumber);
-              return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
-            })}
+            {trip.seatMap.rows === 4 && trip.seatMap.columns === 4
+              ? [
+                  <button type="button" className="seat-button occupied" aria-label="Seat 1, reserved for driver" disabled key="1">1<br/><small>Driver</small></button>,
+                  <button type="button" className="seat-button occupied" aria-label="Seat 2, reserved for driver" disabled key="2">2<br/><small>Driver</small></button>,
+                  (() => {
+                    const seatNumber = "3-4";
+                    const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                    const selected = selectedSeats.includes(seatNumber);
+                    return <button type="button" className={`seat-button combined-seat${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} style={{ gridColumn: "span 2" }} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>3 &amp; 4</button>;
+                  })(),
+                  ...[["5","6","7",null],["9","10","11","12"],["13","14","15","16"]].flatMap((row, rowIndex) => row.map((seatNumber, columnIndex) => {
+                    if (!seatNumber) return <span className="seat-button unavailable-seat" aria-label="No seat 8" key={`empty-${rowIndex}-${columnIndex}`}>—</span>;
+                    const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                    const selected = selectedSeats.includes(seatNumber);
+                    return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
+                  })),
+                ]
+              : Array.from({ length: trip.seatMap.rows * trip.seatMap.columns }, (_, index) => {
+                  const seatNumber = `${Math.floor(index / trip.seatMap.columns) + 1}${String.fromCharCode(65 + (index % trip.seatMap.columns))}`;
+                  const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                  const selected = selectedSeats.includes(seatNumber);
+                  return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
+                })}
           </div>
           <div className="seat-legend"><span><i className="seat-key available" />Available</span><span><i className="seat-key selected" />Selected</span><span><i className="seat-key occupied" />Unavailable</span></div>
         </section>}

@@ -6,7 +6,8 @@ import StatusBadge from "../../components/common/StatusBadge";
 import Sidebar from "../../components/layout/Sidebar";
 import { EmptyState, LoadingState } from "../../components/common/PageStates";
 
-const money = (value) => `₦${Number(value || 0).toLocaleString()}`;
+import { formatMoney } from "../../utils/money";
+const money = (value) => formatMoney(value);
 const date = (value) => new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 function Pagination({ page, pages, onChange }) {
