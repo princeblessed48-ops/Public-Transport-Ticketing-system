@@ -179,3 +179,17 @@ Obtain the listed owner confirmations and qualified lawyer review before launch.
 **Verification:** Backend `npm test` passed 62 tests across 10 suites. Frontend `npm test` passed 5 tests across 2 suites. Frontend `npm run build` passed. `git diff --check` passed. The 60-minute inactivity behavior is implemented from page activity events and was not tested in a live browser session.
 
 **Remaining:** Live Paystack checkout/refunds and live payment callback behavior require deployed credentials and could not be exercised. The final seat count and combined-seat semantics should be visually confirmed in the 4x4 seat map on the deployed UI.
+
+## Ticket Page Error Recovery
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Cause:** `TicketDetail` called `useNavigate()` without importing it, which caused a runtime `ReferenceError` as soon as the ticket page rendered. The app-wide error boundary then stayed in its fallback after the home link changed the route because its error state was never reset.
+
+**Changes:** Imported the missing hook and made the error boundary reset its fallback state when the route path changes. Added regression tests for loading ticket details and using the fallback home link.
+
+**Files touched:** `frontend/src/components/common/ErrorBoundary.jsx`, `frontend/src/components/common/ErrorBoundary.test.jsx`, `frontend/src/pages/passenger/TicketDetail.jsx`, `frontend/src/pages/passenger/TicketDetail.test.jsx`, and this report.
+
+**Verification:** Frontend tests passed: 7 tests across 4 files. `npm run build` passed. `git diff --check` passed.
+
+**Deployment note:** This fix is local to the feature branch until that commit is deployed. The public site will continue serving its previous build until its deployment picks up this change.
