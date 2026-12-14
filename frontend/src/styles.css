@@ -380,6 +380,30 @@ h2 {
 .two-fields input:focus {
   border-color: var(--coral);
 }
+.password-input {
+  position: relative;
+}
+.password-input input {
+  padding-right: 68px;
+}
+.password-visibility-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #bd5b4e;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.password-visibility-toggle:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}
 .form-link {
   display: block;
   color: #bd5b4e;

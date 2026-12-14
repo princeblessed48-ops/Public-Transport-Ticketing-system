@@ -35,6 +35,7 @@ export function Login() {
   const location = useLocation();
   const [form, setForm] = useState({ email: "", password: "" });
   const [state, setState] = useState({ loading: false, error: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const submit = async (event) => {
     event.preventDefault();
     setState({ loading: true, error: "" });
@@ -64,13 +65,26 @@ export function Login() {
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
         />
-        <Field
-          label="Password"
-          type="password"
-          required
-          value={form.password}
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-        />
+        <label className="field">
+          <span>Password</span>
+          <div className="password-input">
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+            />
+            <button
+              type="button"
+              className="password-visibility-toggle"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              onClick={() => setShowPassword((visible) => !visible)}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        </label>
         <button type="submit" className="button button-primary" disabled={state.loading}>
           {state.loading ? "Logging in..." : "Log in"}
         </button>

@@ -17,6 +17,8 @@ The Vite app defaults to the URL shown in the terminal. Set `VITE_API_BASE_URL` 
 VITE_API_BASE_URL=http://localhost:5000
 ```
 
+Login and other API requests also require the backend and its database to be running. In a separate terminal, start the backend with `cd backend` and `npm run dev`, and confirm it reports a successful database connection.
+
 Only the API base URL belongs in frontend environment variables. Backend secrets remain server-side.
 
 ## Commands
