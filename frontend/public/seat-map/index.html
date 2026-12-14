@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17212b">
+    <title>Routely | Bus seat map demo</title>
+    <link rel="stylesheet" href="./seat-map.css">
+    <script type="module" src="./seat-map.js"></script>
+  </head>
+  <body>
+    <main class="seat-map-demo">
+      <section class="seat-map-demo__panel" aria-labelledby="seat-map-title">
+        <p><a href="/">Routely home</a></p>
+        <h1 id="seat-map-title">Choose your seat</h1>
+        <label for="vehicle-type">Vehicle layout</label>
+        <div class="seat-map-demo__controls">
+          <select id="vehicle-type" name="vehicle-type">
+            <option value="sienna">Toyota Sienna</option>
+            <option value="sharon-12">Sharon minibus · 12</option>
+            <option value="sharon-16" selected>Sharon minibus · 16</option>
+            <option value="hiace-18">HiAce / Hummer · 18</option>
+            <option value="coaster-30">Toyota Coaster · 30</option>
+            <option value="marcopolo-45">Marcopolo · 45</option>
+            <option value="marcopolo-59">Marcopolo · 59</option>
+            <option value="luxury-2x1">Luxury coach · 2+1</option>
+            <option value="peugeot-7">Peugeot 504 / 505</option>
+          </select>
+          <label for="max-seats">Tickets</label>
+          <input id="max-seats" type="number" min="1" max="5" value="2">
+        </div>
+        <div class="seat-map-demo__scroll">
+          <div class="seat-map__grid bus--sharon-16" data-seat-map aria-label="Bus seat map"></div>
+        </div>
+        <ul class="seat-map-demo__legend" aria-label="Seat status legend">
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch" aria-hidden="true"></span>Available</li>
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch seat-map-demo__swatch--selected" aria-hidden="true">✓</span>Selected</li>
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch seat-map-demo__swatch--booked" aria-hidden="true"></span>Booked</li>
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch seat-map-demo__swatch--held" aria-hidden="true"></span>Held</li>
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch seat-map-demo__swatch--reserved" aria-hidden="true"></span>Reserved</li>
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch seat-map-demo__swatch--disabled" aria-hidden="true"></span>Disabled</li>
+          <li class="seat-map-demo__legend-item"><span class="seat-map-demo__swatch seat-map-demo__swatch--driver" aria-hidden="true"></span>Driver / unavailable</li>
+        </ul>
+        <p id="selection-status" role="status" aria-live="polite">No seats selected.</p>
+      </section>
+    </main>
+    <script type="module">
+      import { renderSeatMap } from "./seat-map.js";
+
+      const vehicleType = document.querySelector("#vehicle-type");
+      const maxSeats = document.querySelector("#max-seats");
+      const map = document.querySelector("[data-seat-map]");
+      const status = document.querySelector("#selection-status");
+      const bookedSeats = ["2", "7"];
+
+      const render = () => renderSeatMap(vehicleType.value, bookedSeats, {
+        maxSeats: Number(maxSeats.value),
+        heldSeats: ["4"],
+        reservedSeats: ["5"],
+      });
+
+      vehicleType.addEventListener("change", render);
+      maxSeats.addEventListener("change", render);
+      map.addEventListener("seatschange", (event) => {
+        const seats = event.detail.seatNumbers;
+        status.textContent = seats.length ? `Selected seats: ${seats.join(", ")}` : "No seats selected.";
+      });
+      render();
+    </script>
+  </body>
+</html>

@@ -44,6 +44,12 @@ Booking uses the backend's active endpoint `POST /api/tickets/createticket` with
 
 Admin route creation sends `originCoordinates` and `destinationCoordinates` with numeric latitude and longitude fields. The backend calls its routing provider and returns the calculated distance and fare.
 
+## Vanilla seat-map demo
+
+Open `/seat-map/` in the frontend to try the dependency-free seat-map demo. Its CSS, HTML, and JavaScript live under `public/seat-map/`; it supports Sienna, Sharon 12/16, HiAce 18, Coaster 30, Marcopolo 45/59, luxury 2+1, and Peugeot layouts. The demo generator accepts booked seat numbers and options for maximum selection, held, reserved, and disabled seats. It dispatches a bubbling `seatschange` event containing `detail.seatNumbers`. These layouts are a static UI demo and do not change the vehicle/seat inventory configured on existing backend trips.
+
+To add a vehicle, add its row patterns and label in `seat-map.js`, then add the vehicle modifier to `seat-map.css` and a `<option>` to `public/seat-map/index.html`. Keep the aisle at grid column 3, use `createRow()` to preserve seat numbering, and add or update the expected passenger count in `src/seat-map.test.js`.
+
 ## Main flows
 
 - Public landing page to registration or login.

@@ -1,0 +1,363 @@
+/* Base map tokens and layout */
+.seat-map-demo {
+  --seat-size: clamp(44px, calc((100vw - 128px) / var(--cols)), 58px);
+  --seat-gap: 5px;
+  --aisle-width: clamp(12px, 4vw, 22px);
+  --cols: 4;
+  --seat-available: #f7fbff;
+  --seat-available-border: #42627c;
+  --seat-selected: #d7f3e5;
+  --seat-selected-border: #146b45;
+  --seat-booked: #e7e9ed;
+  --seat-booked-border: #555d68;
+  --seat-held: #fff0c2;
+  --seat-held-border: #725300;
+  --seat-reserved: #f9e3f1;
+  --seat-reserved-border: #76375f;
+  --seat-disabled: #f1f1f1;
+  --seat-disabled-border: #767676;
+  color: #17212b;
+  font: 1rem/1.45 system-ui, sans-serif;
+}
+
+.seat-map-demo *,
+.seat-map-demo *::before,
+.seat-map-demo *::after {
+  box-sizing: border-box;
+}
+
+.seat-map-demo__panel {
+  width: min(100%, 560px);
+  margin-inline: auto;
+  padding: clamp(12px, 4vw, 24px);
+  border: 1px solid #c7d0d8;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(23 33 43 / 8%);
+}
+
+.seat-map-demo__controls,
+.seat-map-demo__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.seat-map-demo__controls {
+  margin-block: 12px 18px;
+}
+
+.seat-map-demo__controls select,
+.seat-map-demo__controls input,
+.seat-map-demo__controls button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #52616f;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.seat-map-demo__scroll {
+  max-height: min(68vh, 720px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  border: 1px solid #c7d0d8;
+  border-radius: 14px;
+  background: #f4f7f9;
+}
+
+.seat-map__grid {
+  --seat-size: clamp(44px, calc((100vw - 128px) / var(--cols)), 58px);
+  --seat-gap: 5px;
+  --aisle-width: clamp(12px, 4vw, 22px);
+  --cols: 4;
+  display: grid;
+  grid-template-columns:
+    minmax(44px, 1fr)
+    minmax(44px, 1fr)
+    var(--aisle-width)
+    minmax(44px, 1fr)
+    minmax(44px, 1fr)
+    minmax(0, var(--seat-size));
+  grid-auto-rows: var(--seat-size);
+  gap: var(--seat-gap);
+  width: max-content;
+  min-width: 100%;
+  padding: 12px;
+  justify-content: center;
+  align-items: center;
+}
+
+.seat-map__seat {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  aspect-ratio: 1 / 1;
+  place-items: center;
+  padding: 4px;
+  border: 2px solid var(--seat-available-border);
+  border-radius: 12px 12px 8px 8px;
+  background: var(--seat-available);
+  color: #17212b;
+  font: 700 0.9rem/1 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.seat-map__seat::before {
+  position: absolute;
+  inset: 4px 8px auto;
+  height: 5px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  content: "";
+  opacity: 0.65;
+}
+
+.seat-map__seat:focus-visible,
+.seat-map-demo__controls :focus-visible {
+  outline: 3px solid #005fcc;
+  outline-offset: 3px;
+  z-index: 1;
+}
+
+/* Seats use shape/pattern cues as well as color */
+.seat-map__seat[data-state="selected"] {
+  border: 3px double var(--seat-selected-border);
+  background: var(--seat-selected);
+}
+
+.seat-map__seat[data-state="selected"]::after {
+  content: "✓";
+  font-weight: 900;
+}
+
+.seat-map__seat[data-state="booked"] {
+  border: 2px solid var(--seat-booked-border);
+  background: repeating-linear-gradient(135deg, var(--seat-booked), var(--seat-booked) 5px, #d2d6dc 5px, #d2d6dc 8px);
+  color: #343a40;
+  cursor: not-allowed;
+}
+
+.seat-map__seat[data-state="held"],
+.seat-map__seat[data-state="reserved"] {
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.seat-map__seat[data-state="held"] {
+  background: var(--seat-held);
+  border-color: var(--seat-held-border);
+}
+
+.seat-map__seat[data-state="reserved"] {
+  background: var(--seat-reserved);
+  border-color: var(--seat-reserved-border);
+}
+
+.seat-map__seat[data-state="disabled"] {
+  border-style: dotted;
+  background: var(--seat-disabled);
+  border-color: var(--seat-disabled-border);
+  cursor: not-allowed;
+}
+
+.seat-map__seat--driver {
+  border: 2px solid #263746;
+  background: #d8e1e8;
+  color: #17212b;
+  font-size: 0.62rem;
+  cursor: not-allowed;
+}
+
+.seat-map__seat--fold-down {
+  border-style: dashed;
+}
+
+.seat-map__aisle,
+.seat-map__front-label,
+.seat-map__steering,
+.seat-map__door,
+.seat-map__toilet,
+.seat-map__luggage {
+  display: grid;
+  min-width: 0;
+  min-height: 36px;
+  place-items: center;
+  color: #263746;
+  font-size: 0.62rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.seat-map__aisle {
+  min-height: 100%;
+  border-inline: 1px dashed #9aa8b4;
+  color: #596a78;
+  font-size: 0.55rem;
+  writing-mode: vertical-rl;
+}
+
+.seat-map__front-label,
+.seat-map__door {
+  font-size: 0.55rem;
+}
+
+.seat-map__steering {
+  font-size: 1.1rem;
+}
+
+.seat-map__steering::before {
+  content: "◉";
+}
+
+.seat-map__toilet,
+.seat-map__luggage {
+  border: 1px solid #6b7782;
+  border-radius: 6px;
+  background: #e6ebef;
+}
+
+.seat-map-demo__legend {
+  margin-block: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seat-map-demo__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font-size: 0.85rem;
+}
+
+.seat-map-demo__swatch {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 2px solid var(--seat-available-border);
+  border-radius: 6px;
+  background: var(--seat-available);
+}
+
+.seat-map-demo__swatch--selected {
+  border: 3px double var(--seat-selected-border);
+  background: var(--seat-selected);
+}
+
+.seat-map-demo__swatch--booked {
+  border-color: var(--seat-booked-border);
+  background: repeating-linear-gradient(135deg, var(--seat-booked), var(--seat-booked) 4px, #d2d6dc 4px, #d2d6dc 7px);
+}
+
+.seat-map-demo__swatch--held {
+  border-style: dashed;
+  border-color: var(--seat-held-border);
+  background: var(--seat-held);
+}
+
+.seat-map-demo__swatch--reserved {
+  border-style: dashed;
+  border-color: var(--seat-reserved-border);
+  background: var(--seat-reserved);
+}
+
+.seat-map-demo__swatch--disabled {
+  border-style: dotted;
+  border-color: var(--seat-disabled-border);
+  background: var(--seat-disabled);
+}
+
+.seat-map-demo__swatch--driver {
+  border-color: #263746;
+  background: #d8e1e8;
+}
+
+/* Vehicle modifiers keep the same explicit aisle track */
+.bus--sienna { --cols: 3; }
+.bus--sharon-12,
+.bus--sharon-16 { --cols: 3; }
+.bus--hiace-18 { --cols: 4; }
+.bus--coaster-30,
+.bus--marcopolo-45,
+.bus--marcopolo-59 { --cols: 4; }
+.bus--luxury-2x1 { --cols: 3; }
+.bus--peugeot-7 { --cols: 3; }
+
+@media (max-width: 380px) {
+  .seat-map__grid {
+    --seat-gap: 3px;
+    --aisle-width: 12px;
+    grid-template-columns:
+      minmax(44px, 1fr)
+      minmax(44px, 1fr)
+      var(--aisle-width)
+      minmax(44px, 1fr)
+      minmax(44px, 1fr)
+      minmax(0, 44px);
+    padding: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seat-map__seat {
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .seat-map-demo {
+    --seat-available: #202c37;
+    --seat-available-border: #a9c5dc;
+    --seat-selected: #174b35;
+    --seat-selected-border: #9ce0b8;
+    --seat-booked: #30343a;
+    --seat-booked-border: #c3c8ce;
+    --seat-held: #493c18;
+    --seat-held-border: #f0d47a;
+    --seat-reserved: #492d40;
+    --seat-reserved-border: #e7b6d6;
+    --seat-disabled: #30343a;
+    --seat-disabled-border: #b7bec5;
+    color: #f3f6f8;
+  }
+
+  .seat-map-demo__panel,
+  .seat-map-demo__controls select,
+  .seat-map-demo__controls input,
+  .seat-map-demo__controls button {
+    border-color: #536271;
+    background: #18212a;
+    color: #f3f6f8;
+  }
+
+  .seat-map-demo__scroll {
+    border-color: #536271;
+    background: #111820;
+  }
+
+  .seat-map__seat,
+  .seat-map__seat--driver,
+  .seat-map__toilet,
+  .seat-map__luggage {
+    color: #f3f6f8;
+  }
+
+  .seat-map__front-label,
+  .seat-map__steering,
+  .seat-map__door,
+  .seat-map__toilet,
+  .seat-map__luggage,
+  .seat-map__aisle {
+    color: #dce5eb;
+  }
+}

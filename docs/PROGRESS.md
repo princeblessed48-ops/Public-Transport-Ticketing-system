@@ -205,3 +205,15 @@ Obtain the listed owner confirmations and qualified lawyer review before launch.
 **Verification:** Backend `npm test` passed 62 tests across 10 suites. Frontend `npm test` passed 10 tests across 5 files, including new checks for the 4x4 seat map, remaining-seat quantity limits, and full-seat checkout blocking. Frontend `npm run build` passed. Workspace diagnostics and `git diff --check` passed.
 
 **Remaining:** The 4x4 backend trip record still stores physical capacity as 16, while the passenger UI calculates its usable seat inventory from the specified 12 passenger seats. This is safe for booking selection because the server independently validates each seat and prevents duplicates, but the backend/admin available-seat counter can remain higher than actual passenger seat inventory until backend trip-capacity semantics are aligned.
+
+## Vanilla Vehicle Seat-Map Demo
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Changes:** Added a standalone, dependency-free demo at `/seat-map/` with BEM CSS, nine configurable vehicle layouts, explicit aisle/door/driver/steering-wheel markers, seat status patterns, high-contrast focus, reduced-motion and dark-mode styles, touch-size controls, a vertical scroll viewport, and bubbling `seatschange` selection events. Added a concise frontend README guide for adding layouts and clarified this standalone demo does not modify existing trip inventory.
+
+**Files touched:** `frontend/public/seat-map/index.html`, `frontend/public/seat-map/seat-map.css`, `frontend/public/seat-map/seat-map.js`, `frontend/src/seat-map.test.js`, `frontend/README.md`, and this report.
+
+**Verification:** Frontend tests passed: 21 tests across 6 files, including nine layout seat-count checks and seat status/selection event tests. Frontend production build passed and emitted all three demo assets. Local Vite served the demo HTML, CSS, and JavaScript with HTTP 200. Backend tests passed: 62 tests across 10 suites. `git diff --check` and editor diagnostics passed.
+
+**Remaining:** Vehicle configurations are defaults for a standalone visual demo only; adding the other layouts to live paid bookings requires persisting vehicle type and matching server-side seat inventory/validation. Existing passenger bookings continue using their current backend trip layout.
