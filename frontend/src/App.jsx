@@ -58,7 +58,6 @@ export default function App() {
                 <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/profile" element={<Profile />} />
-                <Route path="/profile" element={<Profile />} />
                 <Route path="/trips" element={<Trips />} />
                 <Route path="/trips/:id" element={<TripDetails />} />
                 <Route path="/tickets" element={<Tickets />} />

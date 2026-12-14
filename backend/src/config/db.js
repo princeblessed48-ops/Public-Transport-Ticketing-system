@@ -1,7 +1,10 @@
 const mongoose = require('mongoose');
+const configureMongoDns = require('./configureMongoDns');
 
 const connectDB = async () => {
   try {
+    configureMongoDns();
+
     const connection = await mongoose.connect(process.env.MONGO_URI);
     console.log(`MongoDB connected: ${connection.connection.host}`);
   } catch (error) {

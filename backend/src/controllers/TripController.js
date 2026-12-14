@@ -5,6 +5,7 @@ const Ticket = require('../models/Ticket');
 const getPagination = require('../utils/pagination');
 const escapeRegex = require('../utils/escapeRegex');
 const cancelTrip = require('../services/cancelTrip');
+const VehicleLayouts = require('../services/vehicleLayouts');
 
 const tripDetails = (query = {}) => Trip.find(query).populate('route', 'origin destination fare distanceKm status').sort({ departureTime: 1 });
 
@@ -84,23 +85,61 @@ const getTrip = async (req, res, next) => {
     const occupiedSeats = trip.seatLayout
       ? await Ticket.find({ trip: trip._id, seatNumber: { $exists: true }, status: { $in: ['pending', 'active', 'used'] } }).distinct('seatNumber')
       : [];
-    res.json({ success: true, message: 'Trip retrieved successfully', data: { ...trip.toObject(), seatMap: trip.seatLayout ? { rows: trip.seatLayout.rows, columns: trip.seatLayout.columns, occupiedSeats } : null } });
+    const vehicleLayout = trip.vehicleType ? VehicleLayouts.expandVehicleLayout(trip.vehicleType) : null;
+    res.json({
+      success: true,
+      message: 'Trip retrieved successfully',
+      data: {
+        ...trip.toObject(),
+        seatMap: trip.seatLayout ? {
+          rows: trip.seatLayout.rows,
+          columns: trip.seatLayout.columns,
+          occupiedSeats,
+          ...(vehicleLayout ? {
+            seatRows: vehicleLayout.rows,
+            seats: vehicleLayout.seats,
+            label: vehicleLayout.label,
+            toilet: vehicleLayout.toilet || false,
+            luggage: vehicleLayout.luggage || false,
+            wideSeats: vehicleLayout.wideSeats || []
+          } : {})
+        } : null
+      }
+    });
   } catch (error) { next(error); }
 };
 
 const createTrip = async (req, res, next) => {
   try {
-    const { route, departureTime, arrivalTime, availableSeats, status, seatLayout } = req.body;
-    if (!route || !departureTime || !arrivalTime || availableSeats === undefined) return res.status(400).json({ success: false, message: 'Route, departureTime, arrivalTime and availableSeats are required', data: null });
+    const { route, departureTime, arrivalTime, status } = req.body;
+    const vehicleType = req.body.vehicleType || null;
+    let { availableSeats, seatLayout } = req.body;
+    if (!route || !departureTime || !arrivalTime || (!vehicleType && availableSeats === undefined)) return res.status(400).json({ success: false, message: 'Route, departureTime, arrivalTime and either a vehicle type or availableSeats are required', data: null });
     if (!mongoose.isValidObjectId(route)) return res.status(400).json({ success: false, message: 'Invalid route ID', data: null });
     if (!(await Route.exists({ _id: route }))) return res.status(404).json({ success: false, message: 'Route not found', data: null });
-    if (seatLayout) {
+    if (vehicleType) {
+      const layout = VehicleLayouts.expandVehicleLayout(vehicleType);
+      if (!layout) return res.status(400).json({ success: false, message: 'Vehicle type is not supported', data: null });
+      availableSeats = layout.passengerCapacity;
+      seatLayout = { rows: layout.rows.length, columns: layout.columns };
+    } else if (seatLayout) {
       const { rows, columns } = seatLayout;
       if (!Number.isInteger(rows) || !Number.isInteger(columns) || rows < 1 || columns < 1) return res.status(400).json({ success: false, message: 'Seat layout dimensions must be positive integers', data: null });
       const capacity = rows * columns;
       if (Number(availableSeats) !== capacity) return res.status(400).json({ success: false, message: 'Available seats must match the seat layout capacity', data: null });
     }
-    const trip = await Trip.create({ route, departureTime, arrivalTime, availableSeats, totalSeats: seatLayout ? seatLayout.rows * seatLayout.columns : availableSeats, seatLayout, status });
+    const trip = await Trip.create({
+      route,
+      departureTime,
+      arrivalTime,
+      availableSeats,
+      totalSeats: vehicleType
+        ? availableSeats
+        : seatLayout ? seatLayout.rows * seatLayout.columns : availableSeats,
+      vehicleType,
+      seatLayout,
+      status
+    });
     res.status(201).json({ success: true, message: 'Trip created successfully', data: await Trip.findById(trip._id).populate('route', 'origin destination fare distanceKm status') });
   } catch (error) { next(error); }
 };
@@ -110,7 +149,7 @@ const updateTrip = async (req, res, next) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid trip ID', data: null });
     const tripBeforeUpdate = await Trip.findById(req.params.id);
     if (!tripBeforeUpdate) return res.status(404).json({ success: false, message: 'Trip not found', data: null });
-    const allowedFields = ['route', 'departureTime', 'arrivalTime', 'availableSeats', 'status', 'seatLayout'];
+    const allowedFields = ['route', 'departureTime', 'arrivalTime', 'availableSeats', 'status', 'seatLayout', 'vehicleType'];
     const update = Object.fromEntries(allowedFields
       .filter((field) => Object.prototype.hasOwnProperty.call(req.body, field))
       .map((field) => [field, req.body[field]]));
@@ -121,13 +160,35 @@ const updateTrip = async (req, res, next) => {
     const ticketsSold = liveTickets.filter((ticket) => ticket.status === 'active' || ticket.status === 'used').length;
     const historicalTickets = await Ticket.countDocuments({ trip: tripBeforeUpdate._id });
     const totalSeats = tripBeforeUpdate.totalSeats ?? tripBeforeUpdate.availableSeats + historicalTickets;
-    if (update.seatLayout) {
+    if (Object.prototype.hasOwnProperty.call(update, 'vehicleType')) {
+      if (update.vehicleType) {
+        const layout = VehicleLayouts.expandVehicleLayout(update.vehicleType);
+        if (!layout) return res.status(400).json({ success: false, message: 'Vehicle type is not supported', data: null });
+        const allowedSeatNumbers = new Set(layout.seats.map((seat) => seat.number));
+        if (liveTickets.some((ticket) => !ticket.seatNumber || !allowedSeatNumbers.has(ticket.seatNumber))
+          || layout.passengerCapacity < liveTickets.length) {
+          return res.status(409).json({ success: false, message: 'Vehicle layout cannot exclude or displace existing reservations', data: null });
+        }
+        update.seatLayout = { rows: layout.rows.length, columns: layout.columns };
+        update.totalSeats = layout.passengerCapacity;
+        update.availableSeats = layout.passengerCapacity - liveTickets.length;
+      } else {
+        if (liveTickets.length) {
+          return res.status(409).json({ success: false, message: 'Vehicle layout cannot be removed while tickets reference assigned seats', data: null });
+        }
+        update.vehicleType = null;
+        update.seatLayout = undefined;
+      }
+    } else if (update.seatLayout) {
       const { rows, columns } = update.seatLayout;
       if (!Number.isInteger(rows) || !Number.isInteger(columns) || rows < 1 || columns < 1) {
         return res.status(400).json({ success: false, message: 'Seat layout dimensions must be positive integers', data: null });
       }
       const invalidClaim = liveTickets.some((ticket) => {
         if (!ticket.seatNumber) return true;
+        if (rows === 4 && columns === 4) {
+          return !['3-4', '5', '6', '7', '9', '10', '11', '12', '13', '14', '15', '16'].includes(ticket.seatNumber);
+        }
         const match = ticket.seatNumber.match(/^([1-9]\d*)([A-Z])$/);
         return !match || Number(match[1]) > rows || match[2].charCodeAt(0) - 64 > columns;
       });

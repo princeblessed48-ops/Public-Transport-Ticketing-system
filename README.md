@@ -42,6 +42,7 @@ https://public-transport-ticketing-system-5biy.onrender.com
 - Role-based access control
 - Create and manage transport routes
 - Create and manage trips
+- Choose a supported vehicle type to set passenger capacity and seat map automatically
 - Manage route and trip information
 - View passenger bookings and issued tickets
 - Manage relevant ticket and trip statuses
@@ -139,6 +140,9 @@ Public-Transport-Ticketing-system/
 │   ├── .env.example
 │   ├── package.json
 │   └── vite.config.js
+│
+├── shared/
+│   └── vehicleLayouts.json
 │
 └── .gitignore
 ```

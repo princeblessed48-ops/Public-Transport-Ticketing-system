@@ -1,0 +1,86 @@
+{
+  "sienna": {
+    "label": "Toyota Sienna — 7 seats including driver",
+    "columns": 5,
+    "rows": [
+      ["driver", null, "aisle", null, "seat"],
+      ["seat", null, "aisle", null, "seat"],
+      ["seat", "seat", "aisle", "seat", null]
+    ]
+  },
+  "sharon-12": {
+    "label": "Sharon minibus — 12 seats including driver",
+    "columns": 5,
+    "rows": [
+      ["driver", null, "aisle", "seat", "seat"],
+      { "repeat": 3, "pattern": ["seat", "seat", "aisle", "seat", null] }
+    ]
+  },
+  "sharon-16": {
+    "label": "Sharon minibus — custom 16-seat 4×4 layout",
+    "columns": 4,
+    "wideSeats": ["3-4"],
+    "rows": [
+      ["driver-1", "driver-2", "3-4", null],
+      ["5", "6", "7", null],
+      ["9", "10", "11", "12"],
+      ["13", "14", "15", "16"]
+    ]
+  },
+  "hiace-18": {
+    "label": "HiAce / Hummer minibus — 18 seats including driver",
+    "columns": 5,
+    "foldDownSeats": ["5", "9"],
+    "rows": [
+      ["driver", null, "aisle", null, "seat"],
+      { "repeat": 4, "pattern": ["seat", "seat", "aisle", "seat", "seat"] }
+    ]
+  },
+  "coaster-30": {
+    "label": "Toyota Coaster — 30 seats including driver",
+    "columns": 5,
+    "rows": [
+      ["driver", null, "aisle", null, "seat"],
+      { "repeat": 7, "pattern": ["seat", "seat", "aisle", "seat", "seat"] }
+    ]
+  },
+  "marcopolo-45": {
+    "label": "Marcopolo coach — approximately 45 seats",
+    "columns": 5,
+    "toilet": true,
+    "luggage": true,
+    "rows": [
+      ["driver", null, "aisle", null, null],
+      { "repeat": 10, "pattern": ["seat", "seat", "aisle", "seat", "seat"] },
+      ["seat", "seat", "seat", "seat", "seat"]
+    ]
+  },
+  "marcopolo-59": {
+    "label": "Marcopolo coach — approximately 59 seats",
+    "columns": 6,
+    "toilet": true,
+    "luggage": true,
+    "rows": [
+      ["driver", null, "aisle", null, null, null],
+      { "repeat": 13, "pattern": ["seat", "seat", "aisle", "seat", "seat", null] },
+      ["seat", "seat", "seat", "seat", "seat", "seat"]
+    ]
+  },
+  "luxury-2x1": {
+    "label": "Luxury coach — 2+1, 30 seats including driver",
+    "columns": 5,
+    "rows": [
+      ["driver", "seat", "aisle", "seat", null],
+      { "repeat": 9, "pattern": ["seat", "seat", "aisle", "seat", null] }
+    ]
+  },
+  "peugeot-7": {
+    "label": "Peugeot 504 / 505 — 7 seats including driver",
+    "columns": 3,
+    "rows": [
+      ["driver", "seat", null],
+      ["seat", "seat", "seat"],
+      ["seat", "seat", null]
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 const AuthContext = createContext(null);
 const TOKEN_KEY = 'transport_token';
 const USER_KEY = 'transport_user';
+const INACTIVITY_LIMIT_MS = 60 * 60 * 1000;
 
 export function AuthProvider({ children }) {
   const navigate = useNavigate();
@@ -12,6 +13,22 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem(USER_KEY)); } catch { return null; }
   });
+
+  useEffect(() => {
+    if (!token || !user) return undefined;
+    let timeoutId;
+    const resetTimer = () => {
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(() => logout(), INACTIVITY_LIMIT_MS);
+    };
+    const events = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((eventName) => window.addEventListener(eventName, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      window.clearTimeout(timeoutId);
+      events.forEach((eventName) => window.removeEventListener(eventName, resetTimer));
+    };
+  }, [token, user]);
 
   const login = (payload) => {
     localStorage.setItem(TOKEN_KEY, payload.token);

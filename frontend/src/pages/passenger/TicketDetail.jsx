@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import api, { apiError, unwrap } from "../../services/api";
 import Notice from "../../components/common/Notice";
 import StatusBadge from "../../components/common/StatusBadge";
 import { LoadingState } from "../../components/common/PageStates";
+import { formatMoney } from "../../utils/money";
 
-const money = (value) => `₦${Number(value || 0).toLocaleString()}`;
+const money = (value) => formatMoney(value);
 const formatDate = (value) => new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 export default function TicketDetail() {

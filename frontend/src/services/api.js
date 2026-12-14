@@ -44,6 +44,10 @@ api.interceptors.request.use((config) => {
 });
 
 export const unwrap = (response) => response.data;
-export const apiError = (error) =>
-  error.response?.data?.message || "Something went wrong. Please try again.";
+export const apiError = (error) => {
+  if (error.request && !error.response) {
+    return "Unable to reach the server. Please check your connection and try again.";
+  }
+  return error.response?.data?.message || "Something went wrong. Please try again.";
+};
 export default api;

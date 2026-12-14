@@ -5,13 +5,45 @@ import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
 import StatusBadge from "../../components/common/StatusBadge";
 import { EmptyState, LoadingState } from "../../components/common/PageStates";
+import { formatMoney } from "../../utils/money";
+import { expandVehicleLayout } from "../../utils/vehicleLayouts";
 
-const money = (value) => `₦${Number(value || 0).toLocaleString()}`;
+const money = (value) => formatMoney(value);
+const legacyFourByFourRows = [
+  ["driver-1", "driver-2", "3-4", null],
+  ["5", "6", "7", null],
+  ["9", "10", "11", "12"],
+  ["13", "14", "15", "16"],
+];
+const getSeatNumbers = (seatMap) => {
+  if (seatMap.seats) return seatMap.seats.map((seat) => seat.number);
+  if (seatMap.rows === 4 && seatMap.columns === 4) {
+    return ["3-4", "5", "6", "7", "9", "10", "11", "12", "13", "14", "15", "16"];
+  }
+  return Array.from({ length: seatMap.rows * seatMap.columns }, (_, index) =>
+    `${Math.floor(index / seatMap.columns) + 1}${String.fromCharCode(65 + (index % seatMap.columns))}`,
+  );
+};
+const getAvailableSeatCount = (trip) => {
+  if (!trip.seatMap) return trip.availableSeats;
+  const seatNumbers = getSeatNumbers(trip.seatMap);
+  const occupiedSeats = new Set((trip.seatMap.occupiedSeats || []).filter((seat) => seatNumbers.includes(seat)));
+  return Math.max(0, Math.min(trip.availableSeats, seatNumbers.length - occupiedSeats.size));
+};
 const date = (value) =>
   new Date(value).toLocaleString([], {
     dateStyle: "medium",
     timeStyle: "short",
   });
+
+const getSeatPosition = (row, columnIndex) => {
+  const aisleIndex = row.indexOf("aisle");
+  if (aisleIndex < 0) {
+    if (row.length > 2 && columnIndex > 0 && columnIndex < row.length - 1) return "middle";
+    return "window";
+  }
+  return Math.abs(columnIndex - aisleIndex) === 1 ? "aisle" : "window";
+};
 function PageTitle({ eyebrow, title, children }) {
   return (
     <div className="page-title">
@@ -46,9 +78,10 @@ export function Dashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    const controller = new AbortController();
     Promise.all([
-      api.get("/api/trips", { params: { status: "scheduled", limit: 1 } }),
-      api.get("/api/tickets/my-tickets", { params: { limit: 3 } }),
+      api.get("/api/trips", { params: { status: "scheduled", limit: 1 }, signal: controller.signal }),
+      api.get("/api/tickets/my-tickets", { params: { limit: 3 }, signal: controller.signal }),
     ])
       .then(([tripResponse, ticketResponse]) => {
         const tripResult = unwrap(tripResponse);
@@ -57,8 +90,13 @@ export function Dashboard() {
         setTickets(ticketResult.data || []);
         setTicketCount(ticketResult.meta?.total || 0);
       })
-      .catch((err) => setError(apiError(err)))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(apiError(err));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, []);
   return (
     <main className="page-shell">
@@ -179,6 +217,7 @@ export function Trips() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setError("");
     const params = Object.fromEntries(Object.entries({ page, limit: 20, ...filters }).filter(([, value]) => value !== ""));
@@ -187,14 +226,19 @@ export function Trips() {
       delete params.to;
     }
     api
-      .get("/api/trips", { params })
+      .get("/api/trips", { params, signal: controller.signal })
       .then((response) => {
         const result = unwrap(response);
         setTrips(result.data || []);
         setPages(result.meta?.pages || 1);
       })
-      .catch((err) => setError(apiError(err)))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(apiError(err));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, [filters, page]);
   const updateFilter = (key, value) => {
     setFilters((current) => ({ ...current, [key]: value, ...(key === "date" && value ? { from: "", to: "" } : {}) }));
@@ -272,7 +316,6 @@ function TripCard({ trip }) {
 
 export function TripDetails() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [trip, setTrip] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [selectedSeats, setSelectedSeats] = useState([]);
@@ -284,13 +327,36 @@ export function TripDetails() {
     success: "",
   });
   useEffect(() => {
+    const controller = new AbortController();
+    setTrip(null);
+    setState({ loading: true, booking: false, error: "", success: "" });
     api
-      .get(`/api/trips/${id}`)
+      .get(`/api/trips/${id}`, { signal: controller.signal })
       .then((response) => setTrip(unwrap(response).data))
-      .catch((err) => setState((current) => ({ ...current, error: apiError(err) })))
-      .finally(() => setState((current) => ({ ...current, loading: false })));
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setState((current) => ({ ...current, error: apiError(err) }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setState((current) => ({ ...current, loading: false }));
+        }
+      });
+    return () => controller.abort();
   }, [id]);
+  const availableSeats = trip ? getAvailableSeatCount(trip) : 0;
+  const maxQuantity = Math.min(5, availableSeats);
   const startPayment = async (existingBookingId = bookingId) => {
+    if (quantity > availableSeats || (trip.seatMap && selectedSeats.length !== quantity)) {
+      setState((current) => ({
+        ...current,
+        error: trip.seatMap
+          ? "Select an available seat for each ticket."
+          : "The selected ticket quantity is no longer available.",
+      }));
+      return;
+    }
     setState((current) => ({ ...current, booking: true, error: "", success: "" }));
     try {
       let resolvedBookingId = existingBookingId;
@@ -301,6 +367,14 @@ export function TripDetails() {
         setBookingId(resolvedBookingId);
       }
       const payment = unwrap(await api.post("/api/payments/initialize", { bookingId: resolvedBookingId }));
+      if (!payment.data?.authorizationUrl) {
+        setState((current) => ({
+          ...current,
+          booking: false,
+          error: "The payment provider did not return a checkout link. Please try again.",
+        }));
+        return;
+      }
       window.location.assign(payment.data.authorizationUrl);
     } catch (error) {
       setState((current) => ({ ...current, booking: false, error: apiError(error) }));
@@ -319,6 +393,11 @@ export function TripDetails() {
       </main>
     );
   const route = trip.route || {};
+  const vehicleLayout = trip.vehicleType ? expandVehicleLayout(trip.vehicleType) : null;
+  const vehicleSeatRows = trip.seatMap?.seatRows || vehicleLayout?.rows;
+  const seatMapRows = vehicleSeatRows || (trip.seatMap.rows === 4 && trip.seatMap.columns === 4
+    ? legacyFourByFourRows
+    : null);
   return (
     <main className="page-shell narrow">
       <Link className="back-link" to="/trips">
@@ -347,7 +426,7 @@ export function TripDetails() {
           </div>
           <div>
             <small>AVAILABLE SEATS</small>
-            <strong>{trip.availableSeats}</strong>
+            <strong>{availableSeats}</strong>
           </div>
           <div>
             <small>FARE</small>
@@ -356,23 +435,70 @@ export function TripDetails() {
         </div>
         <label className="field quantity-field">
           <span>Tickets</span>
-          <select value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>
-            {Array.from({ length: Math.min(5, trip.availableSeats) }, (_, index) => index + 1).map((count) => (
+          <select
+            value={maxQuantity ? Math.min(quantity, maxQuantity) : 0}
+            disabled={!maxQuantity || state.booking}
+            onChange={(event) => {
+              const nextQuantity = Number(event.target.value);
+              setQuantity(nextQuantity);
+              setSelectedSeats((current) => current.slice(0, nextQuantity));
+            }}
+          >
+            {!maxQuantity && <option value={0}>No seats available</option>}
+            {Array.from({ length: maxQuantity }, (_, index) => index + 1).map((count) => (
               <option value={count} key={count}>{count}</option>
             ))}
           </select>
         </label>
         {trip.seatMap && <section className="seat-map-section" aria-label="Seat map">
           <div className="section-heading"><h2>Choose {quantity} seat{quantity === 1 ? "" : "s"}</h2><span>{selectedSeats.length} of {quantity} selected</span></div>
+          {(vehicleLayout || vehicleSeatRows) && <p className="vehicle-layout-label">{trip.seatMap.label || vehicleLayout?.label}</p>}
+          <div className="seat-map-front"><span>FRONT</span><span>DOOR →</span></div>
           <div className="seat-map" style={{ "--seat-columns": trip.seatMap.columns }}>
-            {Array.from({ length: trip.seatMap.rows * trip.seatMap.columns }, (_, index) => {
-              const seatNumber = `${Math.floor(index / trip.seatMap.columns) + 1}${String.fromCharCode(65 + (index % trip.seatMap.columns))}`;
-              const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
-              const selected = selectedSeats.includes(seatNumber);
-              return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}${occupied ? ", unavailable" : selected ? ", selected" : ""}`} aria-pressed={selected} disabled={occupied || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
-            })}
+            {seatMapRows
+              ? seatMapRows.flatMap((row, rowIndex) => row.map((cell, columnIndex) => {
+                const position = getSeatPosition(row, columnIndex);
+                const gridStyle = { gridRow: rowIndex + 1, gridColumn: columnIndex + 1 };
+                if (cell === null || cell === undefined) {
+                  const legacySeatEight = !vehicleLayout && rowIndex === 1 && columnIndex === 3;
+                  return <span className="seat-map-spacer" aria-label={legacySeatEight ? "No seat 8" : undefined} aria-hidden={legacySeatEight ? undefined : "true"} style={gridStyle} key={`blank-${rowIndex}-${columnIndex}`} />;
+                }
+                if (cell === "aisle") {
+                  return <span className="seat-map-aisle" aria-hidden="true" style={gridStyle} key={`aisle-${rowIndex}-${columnIndex}`} />;
+                }
+                if (typeof cell === "string" && cell.startsWith("driver")) {
+                  return <span className="seat-map-driver" aria-label="Driver seat, unavailable" style={gridStyle} key={`driver-${rowIndex}-${columnIndex}`}><span aria-hidden="true">◉</span><small>Driver</small></span>;
+                }
+                const seat = typeof cell === "object" ? cell : { number: cell, type: "passenger" };
+                const seatNumber = String(seat.number);
+                const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                const selected = selectedSeats.includes(seatNumber);
+                const wide = seat.type === "combined";
+                const seatStyle = wide ? { ...gridStyle, gridColumn: `${columnIndex + 1} / span 2` } : gridStyle;
+                return <button
+                  type="button"
+                  className={`seat-button${wide ? " combined-seat" : ""}${seat.type === "fold-down" ? " fold-down-seat" : ""}${occupied ? " occupied" : ""}${selected ? " selected" : ""}`}
+                  style={seatStyle}
+                  data-position={position}
+                  aria-label={`Seat ${seatNumber}, ${position}, ${occupied ? "booked" : selected ? "selected" : "available"}`}
+                  aria-pressed={selected}
+                  disabled={occupied || !maxQuantity || (!selected && selectedSeats.length >= quantity)}
+                  key={`${rowIndex}-${columnIndex}-${seatNumber}`}
+                  onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}
+                >{seatNumber}</button>;
+              }))
+              : Array.from({ length: trip.seatMap.rows * trip.seatMap.columns }, (_, index) => {
+                const seatNumber = `${Math.floor(index / trip.seatMap.columns) + 1}${String.fromCharCode(65 + (index % trip.seatMap.columns))}`;
+                const occupied = trip.seatMap.occupiedSeats?.includes(seatNumber);
+                const selected = selectedSeats.includes(seatNumber);
+                return <button type="button" className={`seat-button${occupied ? " occupied" : ""}${selected ? " selected" : ""}`} aria-label={`Seat ${seatNumber}, ${occupied ? "booked" : selected ? "selected" : "available"}`} aria-pressed={selected} disabled={occupied || !maxQuantity || (!selected && selectedSeats.length >= quantity)} key={seatNumber} onClick={() => setSelectedSeats((current) => selected ? current.filter((seat) => seat !== seatNumber) : [...current, seatNumber])}>{seatNumber}</button>;
+              })}
           </div>
-          <div className="seat-legend"><span><i className="seat-key available" />Available</span><span><i className="seat-key selected" />Selected</span><span><i className="seat-key occupied" />Unavailable</span></div>
+          {(trip.seatMap.toilet || trip.seatMap.luggage) && <div className="vehicle-layout-features">
+            {trip.seatMap.luggage && <span>Luggage bay</span>}
+            {trip.seatMap.toilet && <span>Toilet</span>}
+          </div>}
+          <div className="seat-legend"><span><i className="seat-key available" />Available</span><span><i className="seat-key selected" />Selected</span><span><i className="seat-key occupied" />Booked</span><span><i className="seat-map-driver-key" />Driver</span></div>
         </section>}
         <div className="price-summary">
           <span>{money(route.fare)} × {quantity}</span>
@@ -384,7 +510,8 @@ export function TripDetails() {
           disabled={
             state.booking ||
             trip.status !== "scheduled" ||
-            trip.availableSeats < quantity ||
+            availableSeats < quantity ||
+            !availableSeats ||
             (trip.seatMap && selectedSeats.length !== quantity)
           }
           onClick={() => startPayment()}
@@ -403,18 +530,24 @@ export function Tickets() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [payingId, setPayingId] = useState(null);
-  const load = (currentPage = page) =>
+  const load = (currentPage = page, signal) =>
     api
-      .get("/api/tickets/my-tickets", { params: { page: currentPage, limit: 20 } })
+      .get("/api/tickets/my-tickets", { params: { page: currentPage, limit: 20 }, signal })
       .then((response) => {
         const result = unwrap(response);
         setTickets(result.data || []);
         setPages(result.meta?.pages || 1);
       })
-      .catch((err) => setState({ loading: false, error: apiError(err) }))
-      .finally(() => setState((current) => ({ ...current, loading: false })));
+      .catch((err) => {
+        if (!signal?.aborted) setState({ loading: false, error: apiError(err) });
+      })
+      .finally(() => {
+        if (!signal?.aborted) setState((current) => ({ ...current, loading: false }));
+      });
   useEffect(() => {
-    load();
+    const controller = new AbortController();
+    load(page, controller.signal);
+    return () => controller.abort();
   }, [page]);
   const cancel = async (id) => {
     if (!window.confirm("Cancel this ticket?")) return;

@@ -167,3 +167,67 @@ The final focused backend rerun after the narrow deletion-error guard did not re
 ## Next
 
 Obtain the listed owner confirmations and qualified lawyer review before launch. Determine an approved accounting retention period; no automatic purge is currently configured for ticket/payment records.
+
+## Correction Pass: Account, Session, Seat, and Money Corrections
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Changes:** Removed duplicate Profile routes and Profile navigation entries. Registration now requires matching confirmation passwords, supports show/hide controls for both password fields, and the backend rejects mismatched confirmation passwords when the field is supplied. Authenticated sessions now expire after 60 minutes of inactivity or JWT expiry and continue to support deliberate Sign out. Payment callback/session handling remains authenticated and does not introduce automatic logout after successful payment. Added the special 4x4 bus layout: 1 and 2 are reserved for the driver/conductor, 3 and 4 are represented as one combined passenger seat, seat 8 is omitted, and seats 9-16 remain labelled normally. Money values now use Nigerian comma and decimal formatting, for example `₦1,234.50`; numeric values remain Naira-based in MongoDB and kobo is used only at Paystack settlement boundaries.
+
+**Files touched:** `frontend/src/App.jsx`, `frontend/src/components/layout/Navbar.jsx`, `frontend/src/context/AuthContext.jsx`, `frontend/src/pages/public/AuthPages.jsx`, `frontend/src/pages/public/AuthPages.test.jsx`, `frontend/src/pages/passenger/PassengerPages.jsx`, `frontend/src/pages/passenger/TicketDetail.jsx`, `frontend/src/pages/admin/AdminPages.jsx`, `frontend/src/utils/money.js`, `frontend/src/styles.css`, `backend/src/controllers/AuthController.js`, `backend/src/controllers/TicketController.js`, `backend/src/controllers/TripController.js`, and this report.
+
+**Verification:** Backend `npm test` passed 62 tests across 10 suites. Frontend `npm test` passed 5 tests across 2 suites. Frontend `npm run build` passed. `git diff --check` passed. The 60-minute inactivity behavior is implemented from page activity events and was not tested in a live browser session.
+
+**Remaining:** Live Paystack checkout/refunds and live payment callback behavior require deployed credentials and could not be exercised. The final seat count and combined-seat semantics should be visually confirmed in the 4x4 seat map on the deployed UI.
+
+## Ticket Page Error Recovery
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Cause:** `TicketDetail` called `useNavigate()` without importing it, which caused a runtime `ReferenceError` as soon as the ticket page rendered. The app-wide error boundary then stayed in its fallback after the home link changed the route because its error state was never reset.
+
+**Changes:** Imported the missing hook and made the error boundary reset its fallback state when the route path changes. Added regression tests for loading ticket details and using the fallback home link.
+
+**Files touched:** `frontend/src/components/common/ErrorBoundary.jsx`, `frontend/src/components/common/ErrorBoundary.test.jsx`, `frontend/src/pages/passenger/TicketDetail.jsx`, `frontend/src/pages/passenger/TicketDetail.test.jsx`, and this report.
+
+**Verification:** Frontend tests passed: 7 tests across 4 files. `npm run build` passed. `git diff --check` passed.
+
+**Deployment note:** This fix is local to the feature branch until that commit is deployed. The public site will continue serving its previous build until its deployment picks up this change.
+
+## Passenger Page Review and Fix
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Changes:** Centralized the passenger-seat labels and corrected 4x4 bus availability so driver seats 1-2, the combined 3-4 passenger seat, and missing seat 8 are reflected in the maximum bookable quantity. The page now shows zero available seats and disables checkout when all reservable seats are taken, limits quantity to the remaining eligible seats, trims stale selections after quantity changes, and guards checkout against an invalid seat/quantity selection or missing provider checkout URL. Dashboard, trip list, trip detail, and ticket-list reads now cancel obsolete requests on navigation/unmount; stale trip search results can no longer replace the latest filter results.
+
+**Files touched:** `frontend/src/pages/passenger/PassengerPages.jsx`, `frontend/src/pages/passenger/PassengerPages.test.jsx`, and this report.
+
+**Verification:** Backend `npm test` passed 62 tests across 10 suites. Frontend `npm test` passed 10 tests across 5 files, including new checks for the 4x4 seat map, remaining-seat quantity limits, and full-seat checkout blocking. Frontend `npm run build` passed. Workspace diagnostics and `git diff --check` passed.
+
+**Remaining:** The 4x4 backend trip record still stores physical capacity as 16, while the passenger UI calculates its usable seat inventory from the specified 12 passenger seats. This is safe for booking selection because the server independently validates each seat and prevents duplicates, but the backend/admin available-seat counter can remain higher than actual passenger seat inventory until backend trip-capacity semantics are aligned.
+
+## Vanilla Vehicle Seat-Map Demo
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Changes:** Added a standalone, dependency-free demo at `/seat-map/` with BEM CSS, nine configurable vehicle layouts, explicit aisle/door/driver/steering-wheel markers, seat status patterns, high-contrast focus, reduced-motion and dark-mode styles, touch-size controls, a vertical scroll viewport, and bubbling `seatschange` selection events. Added a concise frontend README guide for adding layouts and clarified this standalone demo does not modify existing trip inventory.
+
+**Files touched:** `frontend/public/seat-map/index.html`, `frontend/public/seat-map/seat-map.css`, `frontend/public/seat-map/seat-map.js`, `frontend/src/seat-map.test.js`, `frontend/README.md`, and this report.
+
+**Verification:** Frontend tests passed: 21 tests across 6 files, including nine layout seat-count checks and seat status/selection event tests. Frontend production build passed and emitted all three demo assets. Local Vite served the demo HTML, CSS, and JavaScript with HTTP 200. Backend tests passed: 62 tests across 10 suites. `git diff --check` and editor diagnostics passed.
+
+**Remaining:** Vehicle configurations are defaults for a standalone visual demo only; adding the other layouts to live paid bookings requires persisting vehicle type and matching server-side seat inventory/validation. Existing passenger bookings continue using their current backend trip layout.
+
+## Live Vehicle Dropdown and Seat Maps
+
+**Status:** Implemented on `feature/hardening-and-payments`.
+
+**Changes:** Added shared definitions for the nine supported vehicle types and derived passenger-seat capacity, valid seat IDs, and row layouts from the selected type. The admin trip form now selects a vehicle instead of entering map rows/columns; manual capacity and legacy maps remain supported. Passenger trip details render the matching vehicle layout, driver/aisle/front/door markers, seat position labels and status, plus luggage/toilet indicators where configured. Booking validation uses the selected vehicle's actual passenger seats, and trip updates reject vehicle changes that would invalidate existing reservations.
+
+**Capacity decisions:** Driver spaces are not bookable or counted as passenger capacity. The custom Sharon 16 4×4 arrangement retains the earlier seat labels and therefore has 12 passenger seats; the Marcopolo 45/59 definitions yield 45/58 passenger seats respectively.
+
+**Files touched:** `shared/vehicleLayouts.json`; backend trip/ticket controllers, trip model, layout service and payment tests; frontend admin/passenger pages, shared-layout utility, styles and tests; root/backend/API documentation; and this report.
+
+**Verification:** Backend `npm test` passed 63 tests across 10 suites. Frontend `npm test` passed 34 tests across 8 files. Frontend `npm run build` passed. `git diff --check` passed.
+
+**Remaining:** Existing trips are not migrated automatically; they retain their current manual or legacy seat map until an admin selects a vehicle type. A change that conflicts with live ticket seat IDs is rejected rather than rewriting ticket assignments.

@@ -8,6 +8,7 @@ const PaymentService = require('../services/paymentService');
 const TicketLifecycle = require('../services/ticketLifecycle');
 const QrTicketService = require('../services/qrTicketService');
 const { getPendingTicketMinutes, getBoardingWindowMinutes } = require('../services/legalConfig');
+const VehicleLayouts = require('../services/vehicleLayouts');
 
 const ticketDetails = (query) => Ticket.find(query)
   .populate('user', 'name email')
@@ -22,7 +23,7 @@ const createTicket = async (req, res, next) => {
     if (!mongoose.isValidObjectId(tripId)) return res.status(400).json({ success: false, message: 'Invalid trip ID', data: null });
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 5) return res.status(400).json({ success: false, message: 'Quantity must be an integer from 1 to 5', data: null });
 
-    const mappedTrip = await Trip.findById(tripId).select('seatLayout');
+    const mappedTrip = await Trip.findById(tripId).select('seatLayout vehicleType');
     if (mappedTrip?.seatLayout?.rows && mappedTrip?.seatLayout?.columns) {
       const { rows, columns } = mappedTrip.seatLayout;
       const selectedSeats = req.body.seats;
@@ -31,6 +32,11 @@ const createTicket = async (req, res, next) => {
       }
       const validSeat = (seat) => {
         if (typeof seat !== 'string') return false;
+        if (mappedTrip.vehicleType) return VehicleLayouts.isValidVehicleSeat(mappedTrip.vehicleType, seat);
+        if (rows === 4 && columns === 4) {
+          const special16Seats = ['3-4', '5', '6', '7', '9', '10', '11', '12', '13', '14', '15', '16'];
+          return special16Seats.includes(seat);
+        }
         const match = seat.match(/^([1-9]\d*)([A-Z])$/);
         if (!match) return false;
         const row = Number(match[1]);

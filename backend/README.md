@@ -29,13 +29,15 @@ BOARDING_WINDOW_AFTER_MINUTES=30
 
 `CANCEL_CUTOFF_HOURS` sets the minimum time before departure when a passenger may cancel; it defaults to 2 hours. `PAYSTACK_SECRET_KEY` is a backend-only Paystack test/live key and must never be exposed in frontend configuration. `PAYSTACK_CALLBACK_URL` defaults to `${FRONTEND_URL}/payment/callback`. `PENDING_TICKET_MINUTES` defaults to 15. Passwords must contain at least 8 characters, including a letter and a number.
 
+If the Node.js DNS resolver cannot resolve an Atlas `mongodb+srv` URI on your network, optionally set `MONGODB_DNS_SERVERS` to a comma-separated DNS server list (for example, your router's DNS address). Leave it blank on networks where Node's default DNS works.
+
 `TRIP_REMINDER_INTERVAL_MINUTES` controls the reminder job scan interval (default 1 minute); eligible paid tickets are emailed once as they reach approximately three hours before departure.
 
 The canonical pending-booking payment API uses `POST /api/payments/initialize` with a booking/ticket ID and the signed webhook at `/api/payments/webhook`. The pre-existing trip-based payment API is retained separately under `/api/payments/legacy`: initialize with `tripId`/`quantity`, verify by reference, and read a payment by ID. Its independent `Payment` records and `PAYMENT_TIMEOUT_MINUTES` remain for compatibility; new frontend work should use the canonical pending-booking API. `BACKEND_URL` is used for the legacy callback fallback; `PAYSTACK_PUBLIC_KEY` is a client-facing provider key and must contain only the Paystack public key, never the secret.
 
 ## Seed scripts
 
-`npm run seed:admin` requires `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`. The password must be at least 16 characters and include lowercase/uppercase letters, a number, and a symbol. It is hashed with bcrypt, never printed, and an existing non-admin account is never promoted.
+`npm run seed:admin` requires `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`. The password must be at least 8 characters and include lowercase/uppercase letters, a number, and a symbol. It is hashed with bcrypt, never printed, and an existing non-admin account is never promoted. The seed script uses `MONGODB_DNS_SERVERS` if configured, just like the backend connection.
 
 `npm run seed:demo` creates one marked Lagos–Ibadan route and trip using stable demo keys, leaving existing records untouched on reruns. It refuses to run when `NODE_ENV=production` unless explicitly invoked as `npm run seed:demo -- --force`. Keep the `.env.example` placeholders out of real credentials.
 
@@ -168,9 +170,9 @@ Routes with the existing explicit `fare` shape remain supported. When coordinate
 | DELETE | `/api/trips/:id` | Admin | Delete a trip. |
 
 Dates must be valid date strings, for example `2026-10-01T08:00:00.000Z`.
-Trip reads accept `origin`, `destination`, `date` (a UTC calendar day) or `from`/`to`, `minSeats`, and `sort=departure|price`, in addition to status/route and pagination. Trips with a seat layout return `seatMap` from `GET /api/trips/:id`; bookings must submit exactly `quantity` unique seat IDs in `seats`.
+Trip reads accept `origin`, `destination`, `date` (a UTC calendar day) or `from`/`to`, `minSeats`, and `sort=departure|price`, in addition to status/route and pagination. Trips with a seat layout return `seatMap` from `GET /api/trips/:id`; vehicle-backed maps include their configured seat rows, passenger-seat IDs, and vehicle label. Bookings must submit exactly `quantity` unique seat IDs in `seats`.
 
-Optional `seatLayout: { "rows", "columns" }` enables assigned seats; capacity is rows × columns.
+Admins may create a vehicle-backed trip by sending `vehicleType` instead of `availableSeats`. Supported values are `sienna`, `sharon-12`, `sharon-16`, `hiace-18`, `coaster-30`, `marcopolo-45`, `marcopolo-59`, `luxury-2x1`, and `peugeot-7`. The server derives passenger capacity and valid seat IDs from `shared/vehicleLayouts.json`; the driver seat is excluded from passenger capacity and bookings. Existing manual trips remain supported with `availableSeats`, optionally paired with `seatLayout: { "rows", "columns" }` for legacy assigned-seat maps.
 
 ## Trip reminders
 
