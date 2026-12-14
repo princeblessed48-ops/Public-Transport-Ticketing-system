@@ -193,3 +193,15 @@ Obtain the listed owner confirmations and qualified lawyer review before launch.
 **Verification:** Frontend tests passed: 7 tests across 4 files. `npm run build` passed. `git diff --check` passed.
 
 **Deployment note:** This fix is local to the feature branch until that commit is deployed. The public site will continue serving its previous build until its deployment picks up this change.
+
+## Passenger Page Review and Fix
+
+**Status:** Implemented on `feature/hardening-and-payments`; ready to commit.
+
+**Changes:** Centralized the passenger-seat labels and corrected 4x4 bus availability so driver seats 1-2, the combined 3-4 passenger seat, and missing seat 8 are reflected in the maximum bookable quantity. The page now shows zero available seats and disables checkout when all reservable seats are taken, limits quantity to the remaining eligible seats, trims stale selections after quantity changes, and guards checkout against an invalid seat/quantity selection or missing provider checkout URL. Dashboard, trip list, trip detail, and ticket-list reads now cancel obsolete requests on navigation/unmount; stale trip search results can no longer replace the latest filter results.
+
+**Files touched:** `frontend/src/pages/passenger/PassengerPages.jsx`, `frontend/src/pages/passenger/PassengerPages.test.jsx`, and this report.
+
+**Verification:** Backend `npm test` passed 62 tests across 10 suites. Frontend `npm test` passed 10 tests across 5 files, including new checks for the 4x4 seat map, remaining-seat quantity limits, and full-seat checkout blocking. Frontend `npm run build` passed. Workspace diagnostics and `git diff --check` passed.
+
+**Remaining:** The 4x4 backend trip record still stores physical capacity as 16, while the passenger UI calculates its usable seat inventory from the specified 12 passenger seats. This is safe for booking selection because the server independently validates each seat and prevents duplicates, but the backend/admin available-seat counter can remain higher than actual passenger seat inventory until backend trip-capacity semantics are aligned.
