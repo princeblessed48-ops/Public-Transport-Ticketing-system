@@ -10,6 +10,37 @@ import { formatMoney } from "../../utils/money";
 const money = (value) => formatMoney(value);
 const formatDate = (value) => new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
+function DepartureCountdown({ departureTime }) {
+  const [remaining, setRemaining] = useState(() => new Date(departureTime).getTime() - Date.now());
+  useEffect(() => {
+    let timer;
+    const update = () => {
+      const next = new Date(departureTime).getTime() - Date.now();
+      setRemaining(next);
+      if (next <= 0) window.clearInterval(timer);
+    };
+    timer = window.setInterval(update, 1000);
+    update();
+    return () => window.clearInterval(timer);
+  }, [departureTime]);
+
+  if (remaining <= 0) {
+    return <Notice type="info">Scheduled departure time has passed. Missed departures are not eligible for a refund.</Notice>;
+  }
+
+  const seconds = Math.floor(remaining / 1000);
+  const hours = Math.floor(seconds / 3600).toString().padStart(2, "0");
+  const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, "0");
+  const remainder = (seconds % 60).toString().padStart(2, "0");
+  return (
+    <div className="notice notice-info" role="timer" aria-live="off" aria-label="Time until departure">
+      <span>
+        Departure in {hours}:{minutes}:{remainder}. Please be ready to board on time.
+      </span>
+    </div>
+  );
+}
+
 export default function TicketDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -72,6 +103,9 @@ export default function TicketDetail() {
           <div><small>REFERENCE</small><strong>{ticket.ticketReference}</strong></div>
           <div><small>PAYMENT</small><strong>{ticket.paymentStatus?.replaceAll("_", " ") || "paid"}</strong></div>
         </div>
+        {ticket.status === "active" && ticket.paymentStatus === "paid" && trip.departureTime && (
+          <DepartureCountdown departureTime={trip.departureTime} />
+        )}
         {ticket.paymentStatus === "paid" && ticket.qrToken ? (
           <div className="ticket-qr" aria-label="Signed ticket QR code">
             <QRCodeSVG value={ticket.qrToken} size={220} level="M" includeMargin />

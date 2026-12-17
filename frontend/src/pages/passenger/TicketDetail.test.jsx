@@ -43,6 +43,38 @@ describe("TicketDetail", () => {
 
     expect(await screen.findByRole("heading", { name: "Lagos → Ibadan" })).toBeInTheDocument();
     expect(screen.getByText("RT-123")).toBeInTheDocument();
+    expect(await screen.findByRole("timer", { name: "Time until departure" })).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith("/api/tickets/ticket-123");
+  });
+
+  it("warns that a missed departure is not refundable", async () => {
+    apiGet.mockResolvedValueOnce({
+      data: {
+        success: true,
+        message: "Ticket retrieved",
+        data: {
+          _id: "ticket-123",
+          ticketReference: "RT-123",
+          amount: 1250,
+          status: "active",
+          paymentStatus: "paid",
+          trip: {
+            departureTime: "2020-12-20T10:00:00.000Z",
+            arrivalTime: "2020-12-20T12:00:00.000Z",
+            route: { origin: "Lagos", destination: "Ibadan" },
+          },
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/tickets/ticket-123"]}>
+        <Routes>
+          <Route path="/tickets/:id" element={<TicketDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Missed departures are not eligible for a refund/)).toBeInTheDocument();
   });
 });

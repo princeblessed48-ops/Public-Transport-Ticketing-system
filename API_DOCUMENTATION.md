@@ -284,13 +284,13 @@ Requires authentication. Body: `{ "ticketId": "TICKET_ID" }` or `{ "bookingId": 
 
 ### GET `/api/payments/verify/:reference`
 
-Requires authentication and verifies the transaction with Paystack. Only a successful NGN payment matching the expected kobo amount activates the booking. Repeated verification is idempotent.
+Public callback endpoint; possession of the high-entropy payment reference is required. Verifies the transaction with Paystack and returns only ticket IDs, references, and statuses. Only a successful NGN payment matching the expected kobo amount activates the booking. Repeated verification is idempotent.
 
 ### POST `/api/payments/webhook`
 
 Public Paystack webhook. Configure this URL in Paystack: `https://YOUR_API_HOST/api/payments/webhook`. Requests are authenticated with `x-paystack-signature` HMAC-SHA512 over the raw JSON body. Invalid signatures receive 401.
 
-Pending tickets expire after `PENDING_TICKET_MINUTES` (default 15); held seats are released once. A paid cancellation starts a refund. `refund_failed` tickets need admin follow-up.
+Pending tickets expire after `PENDING_TICKET_MINUTES` (default 15); held seats are released once. A paid cancellation starts a refund. `refund_failed` tickets need admin follow-up. Active paid ticket details show a live departure countdown and a missed-departure no-refund notice.
 
 ## Ticket QR and boarding validation
 

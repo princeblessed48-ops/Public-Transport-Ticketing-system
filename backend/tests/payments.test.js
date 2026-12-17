@@ -248,6 +248,29 @@ describe('Paystack ticket lifecycle', () => {
     expect((await Ticket.findOne({ bookingId: booking.body.data.bookingId })).status).toBe('pending');
   });
 
+  test('verifies a successful payment from the public callback using its reference', async () => {
+    const booking = await book();
+    provider.post.mockResolvedValue({ data: { status: true, data: { authorization_url: 'https://checkout.paystack.test/session' } } });
+    const initialized = await request(app)
+      .post('/api/payments/initialize')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ bookingId: booking.body.data.bookingId });
+    const reference = initialized.body.data.reference;
+    const attempt = await PaymentAttempt.findOne({ reference });
+    provider.get.mockResolvedValue({
+      data: { status: true, data: { reference, status: 'success', amount: attempt.amountKobo, currency: 'NGN' } }
+    });
+
+    const response = await request(app).get(`/api/payments/verify/${reference}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.tickets).toEqual([
+      expect.objectContaining({ ticketReference: expect.any(String), status: 'active', paymentStatus: 'paid' })
+    ]);
+    expect(response.body.data.tickets[0]).not.toHaveProperty('user');
+    expect(response.body.data.tickets[0]).not.toHaveProperty('qrToken');
+  });
+
   test('double webhook settlement activates tickets once and remains idempotent', async () => {
     const booking = await book(2);
     provider.post.mockResolvedValue({ data: { status: true, data: { authorization_url: 'https://checkout.paystack.test/session' } } });

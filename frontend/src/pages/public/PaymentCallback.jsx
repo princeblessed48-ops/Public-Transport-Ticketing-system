@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api, { apiError, unwrap } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
 import { LoadingState } from "../../components/common/PageStates";
 
 export default function PaymentCallback() {
+  const { isAuthenticated } = useAuth();
   const [searchParams] = useSearchParams();
   const reference = searchParams.get("reference") || searchParams.get("trxref");
   const [state, setState] = useState({ loading: true, error: "", tickets: [], latePayment: false });
@@ -28,7 +30,7 @@ export default function PaymentCallback() {
         <h1>Your ticket is not active yet.</h1>
         <Notice>{state.error} If you closed checkout, your payment may still complete through the secure provider notification.</Notice>
         <div className="hero-actions">
-          <Link className="button button-primary" to="/tickets">View my tickets</Link>
+          <Link className="button button-primary" to={isAuthenticated ? "/tickets" : "/login"}>{isAuthenticated ? "View my tickets" : "Sign in to view tickets"}</Link>
           <Link className="button button-quiet" to="/trips">Try another trip</Link>
         </div>
       </main>
@@ -43,8 +45,22 @@ export default function PaymentCallback() {
       <Notice type={state.latePayment ? "info" : "success"}>
         {state.latePayment ? "Payment was received after the reservation expired. Your tickets were not activated and a refund was initiated." : "Payment verified and your booking is active."}
       </Notice>
+      {state.tickets.length > 0 && (
+        <section className="payment-ticket-verification" aria-label="Ticket verification">
+          <h2>Ticket verification</h2>
+          {state.tickets.map((ticket) => (
+            <p key={ticket._id}>
+              <strong>{ticket.ticketReference}</strong> · {ticket.status.replaceAll("_", " ")} / {ticket.paymentStatus.replaceAll("_", " ")}
+            </p>
+          ))}
+        </section>
+      )}
       <div className="hero-actions">
-        <Link className="button button-primary" to={ticketId ? `/tickets?ticketId=${ticketId}` : "/tickets"}>View ticket</Link>
+        {isAuthenticated && ticketId ? (
+          <Link className="button button-primary" to={`/tickets/${ticketId}`}>Open ticket and QR</Link>
+        ) : (
+          <Link className="button button-primary" to="/login">Sign in to open ticket and QR</Link>
+        )}
         <Link className="button button-quiet" to="/trips">Find another trip</Link>
       </div>
     </main>
