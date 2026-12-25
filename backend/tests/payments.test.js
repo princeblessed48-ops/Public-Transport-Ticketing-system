@@ -111,6 +111,32 @@ describe('Paystack ticket lifecycle', () => {
     expect(await TripCompletionService.runTripCompletionJob()).toBe(0);
   });
 
+  test('expires unboarded paid tickets after the boarding window and uses boarded tickets after arrival', async () => {
+    const departedTrip = await Trip.create({
+      route: route._id,
+      departureTime: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      arrivalTime: new Date(Date.now() + 60 * 60 * 1000),
+      availableSeats: 4,
+      totalSeats: 4
+    });
+    const arrivedTrip = await Trip.create({
+      route: route._id,
+      departureTime: new Date(Date.now() - 3 * 60 * 60 * 1000),
+      arrivalTime: new Date(Date.now() - 60 * 60 * 1000),
+      availableSeats: 4,
+      totalSeats: 4
+    });
+    const missed = await Ticket.create({ user: passenger._id, trip: departedTrip._id, bookingId: 'missed-trip', ticketReference: 'TKT-MISSED0001', amount: route.fare, status: 'active', paymentStatus: 'paid' });
+    const boarded = await Ticket.create({ user: passenger._id, trip: arrivedTrip._id, bookingId: 'arrived-trip', ticketReference: 'TKT-ARRIVED001', amount: route.fare, status: 'boarded', paymentStatus: 'paid', boardedAt: new Date(Date.now() - 2 * 60 * 60 * 1000) });
+
+    await TripCompletionService.runTripCompletionJob();
+
+    expect((await Ticket.findById(missed._id)).status).toBe('expired');
+    const completedTicket = await Ticket.findById(boarded._id);
+    expect(completedTicket.status).toBe('used');
+    expect(completedTicket.usedAt).toBeTruthy();
+  });
+
   test('valid and invalid webhook signatures are distinguished', () => {
     const body = Buffer.from('{"event":"charge.success"}');
     const signature = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY).update(body).digest('hex');
@@ -377,11 +403,11 @@ describe('Paystack ticket lifecycle', () => {
     const first = await validate(ticket.qrToken);
     const second = await validate(ticket.qrToken);
     expect(first.body.data.result).toBe('valid');
-    expect(second.body.data.result).toBe('already_used');
-    expect(second.body.data.usedAt).toBeTruthy();
+    expect(second.body.data.result).toBe('already_boarded');
+    expect(second.body.data.boardedAt).toBeTruthy();
     expect(second.body.data).not.toHaveProperty('email');
     expect(second.body.data).not.toHaveProperty('user');
-    expect((await Ticket.findById(ticket._id)).status).toBe('used');
+    expect((await Ticket.findById(ticket._id)).status).toBe('boarded');
   });
 
   test('typed reference reports unpaid and does not mark the reservation used', async () => {
@@ -391,6 +417,19 @@ describe('Paystack ticket lifecycle', () => {
 
     expect(result.body.data.result).toBe('unpaid');
     expect((await Ticket.findOne({ ticketReference: reference })).status).toBe('pending');
+  });
+
+  test('a paid ticket scanned after its boarding window expires immediately', async () => {
+    await Trip.updateOne({ _id: trip._id }, {
+      departureTime: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      arrivalTime: new Date(Date.now() + 60 * 60 * 1000)
+    });
+    const ticket = await Ticket.create({ user: passenger._id, trip: trip._id, bookingId: 'late-scan', ticketReference: 'TKT-LATESCAN001', amount: route.fare, status: 'active', paymentStatus: 'paid' });
+
+    const response = await validate(ticket.ticketReference);
+
+    expect(response.body.data.result).toBe('expired');
+    expect((await Ticket.findById(ticket._id)).status).toBe('expired');
   });
 
   test('validator distinguishes cancelled, expired, wrong-trip and unknown tickets', async () => {
@@ -414,7 +453,7 @@ describe('Paystack ticket lifecycle', () => {
     expect((await validate('TKT-DOESNOTEXIST')).body.data.result).toBe('not_found');
   });
 
-  test('concurrent scans mark a paid active ticket used only once', async () => {
+  test('concurrent scans mark a paid active ticket boarded only once', async () => {
     await Trip.updateOne({ _id: trip._id }, {
       departureTime: new Date(Date.now() + 10 * 60 * 1000),
       arrivalTime: new Date(Date.now() + 60 * 60 * 1000)
@@ -423,8 +462,8 @@ describe('Paystack ticket lifecycle', () => {
     const responses = await Promise.all([validate(ticket.ticketReference), validate(ticket.ticketReference)]);
     const results = responses.map((response) => response.body.data.result).sort();
 
-    expect(results).toEqual(['already_used', 'valid']);
-    expect(await Ticket.countDocuments({ _id: ticket._id, status: 'used' })).toBe(1);
+    expect(results).toEqual(['already_boarded', 'valid']);
+    expect(await Ticket.countDocuments({ _id: ticket._id, status: 'boarded' })).toBe(1);
   });
 
   test('trip reminder is claimed and emailed once per active ticket', async () => {

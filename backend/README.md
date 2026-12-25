@@ -51,7 +51,7 @@ In production, set `FRONTEND_URL` to the allowed frontend origin(s), separated b
 
 Bookings reserve seats and create pending tickets. Passengers are redirected to Paystack-hosted checkout; Routely never collects card details. A successful verify response or a valid signed webhook activates tickets. Pending reservations expire after `PENDING_TICKET_MINUTES`, releasing held seats. Configure Paystack's webhook URL as `https://YOUR_API_HOST/api/payments/webhook` using the secret key for the same Paystack environment.
 
-Before enabling payments on an existing database, run `node scripts/migrate-existing-tickets.js` from this directory. The script marks existing tickets paid and assigns each a legacy booking ID. Back up the database before migration.
+Before enabling payments or deploying the boarded-ticket lifecycle on an existing database, back up the database and run `node scripts/migrate-existing-tickets.js` from this directory with the API stopped. The script marks legacy tickets paid, assigns each a legacy booking ID, and rebuilds the unique seat index to include boarded tickets.
 
 Eligible cancellations initiate partial refunds per ticket for multi-ticket bookings. Provider acceptance marks tickets `refunded`; failures are saved as `refund_failed` for admin follow-up. Bank/card posting times depend on Paystack and the provider.
 
@@ -63,7 +63,9 @@ Eligible cancellations initiate partial refunds per ticket for multi-ticket book
 
 ## QR tickets and boarding validation
 
-After payment, each ticket receives a JWT signed with `QR_SIGNING_SECRET`; its payload contains only the ticket ID and ticket reference. Keep this secret separate from `JWT_SECRET`. The frontend renders the signed token as a QR; card/list responses do not include it. Admins and users with the `conductor` role can call `POST /api/tickets/validate` with `{ "code": "SIGNED_QR_TOKEN_OR_REFERENCE" }`. Boarding is limited to the configured window before and after departure (defaults 60 and 30 minutes), and an active paid ticket is atomically marked used once. Create conductor accounts only through trusted database administration, never public registration.
+After payment, each ticket receives a JWT signed with `QR_SIGNING_SECRET`; its payload contains only the ticket ID and ticket reference. Keep this secret separate from `JWT_SECRET`. The frontend renders the signed token as a QR; card/list responses do not include it. Admins and users with the `conductor` role can call `POST /api/tickets/validate` with `{ "code": "SIGNED_QR_TOKEN_OR_REFERENCE" }`. Boarding is limited to the configured window before and after departure (defaults 60 and 30 minutes). A successful scan marks a paid ticket boarded; tickets not scanned before the window closes expire, and boarded tickets become used after arrival. Create conductor accounts only through trusted database administration, never public registration.
+
+Paystack checkout does not set a `channels` list, so Paystack selects methods enabled for the merchant account. The current documented Paystack channel list does not include OPay; this app does not directly integrate OPay.
 
 Owners and admins can view `/api/tickets/:id`; that response includes the signed QR for paid active tickets and a `cancellationAllowed` flag calculated from the server clock. List responses never include the QR token.
 

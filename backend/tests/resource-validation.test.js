@@ -68,6 +68,6 @@ describe('Resource ID validation', () => {
       .send({ status: 'invalid-status' });
 
     expect(response.statusCode).toBe(400);
-    expect(response.body.message).toBe('Status must be active, used or cancelled');
+    expect(response.body.message).toBe('Status must be active, boarded, used or cancelled');
   });
 });

@@ -5,6 +5,16 @@ const migrate = async () => {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required');
   await mongoose.connect(process.env.MONGO_URI);
   const tickets = mongoose.connection.collection('tickets');
+  const indexes = await tickets.indexes();
+  const seatIndex = indexes.find((index) => index.key.trip === 1 && index.key.seatNumber === 1);
+  if (seatIndex && !seatIndex.partialFilterExpression?.status?.$in?.includes('boarded')) {
+    await tickets.dropIndex(seatIndex.name);
+  }
+  await tickets.createIndex(
+    { trip: 1, seatNumber: 1 },
+    { unique: true, partialFilterExpression: { seatNumber: { $type: 'string' }, status: { $in: ['pending', 'active', 'boarded', 'used'] } } }
+  );
+
   const cursor = tickets.find({ $or: [{ paymentStatus: { $exists: false } }, { bookingId: { $exists: false } }] });
   let migrated = 0;
   for await (const ticket of cursor) {

@@ -154,6 +154,20 @@ The final focused backend rerun after the narrow deletion-error guard did not re
 
 **Remaining security items:** Frontend audit still reports 2 moderate production React Router advisories and 3 moderate/2 critical development advisories involving Vitest/tinypool. npm says eliminating the development findings requires `npm audit fix --force` and Vitest 5; that breaking upgrade was not applied. The production React Router issue also requires a breaking major upgrade according to npm, so it remains for deliberate review. The dependency `react-router-dom` on the backend was retained from the PR target to preserve its manifest entry, though the backend does not import it. Git staged whitespace validation reports one extra blank line at EOF in the auto-merged `frontend/src/pages/public/Landing.jsx`; no code lines were removed or rewritten from either side. Resolve that cosmetic warning before committing only if the owner approves editing the auto-merged frontend file.
 
+## Ticket Lifecycle and Paystack Channels
+
+**Status:** Implemented and verified on `feature/hardening-and-payments`.
+
+**Changes:** Scanning a paid active ticket now records it as `boarded`; paid active tickets expire after the configured post-departure boarding window if unscanned; boarded tickets become `used` after the trip arrival time. The existing 15-second trip job performs scheduled transitions, and a late scan expires the ticket immediately. Admin filters/status controls, seat accounting, QR feedback, ticket export, API docs, and legal wording recognize the new state. The migration script rebuilds the unique seat index to retain boarded seat claims.
+
+**Paystack decision:** Checkout leaves `channels` unset, so Paystack displays methods enabled for the merchant account. Its currently documented transaction API channels do not include OPay; this code does not claim OPay support or send an unsupported channel. A direct OPay provider integration is separate work and needs its own approved API configuration and settlement/webhook flow.
+
+**Files touched:** Ticket/trip/admin/auth backend controllers and services, ticket model and migration script, lifecycle tests, frontend admin scanner/status UI and legal copy, `README.md`, `backend/README.md`, `API_DOCUMENTATION.md`, `docs/DATA_INVENTORY.md`, this report, and `legalConfig.js`.
+
+**Verification:** `npm test` passed all 68 tests across 10 backend suites. `npm run build` passed in the frontend. Editor diagnostics reported no errors, and `git diff --check` passed.
+
+**Remaining:** No live Paystack checkout was performed. Before deploying to an existing database, back it up and run `node scripts/migrate-existing-tickets.js` with the API stopped so the unique seat index is updated. The migration was not run against the configured database in this task.
+
 ## PR #2 Merge Repair
 
 **Status:** Merged locally on `feature/hardening-and-payments`; backend tests and frontend build passed. Ready to commit and push the merge.

@@ -6,6 +6,7 @@ import { LoadingState } from "../../components/common/PageStates";
 
 const resultStyles = {
   valid: "validation-result valid",
+  already_boarded: "validation-result invalid",
   already_used: "validation-result invalid",
   cancelled: "validation-result invalid",
   expired: "validation-result invalid",
@@ -92,11 +93,12 @@ export default function ValidateTickets() {
           {state.error && <div className="validation-result invalid" role="alert"><strong>INVALID</strong><span>{state.error}</span></div>}
           {state.result && (
             <div className={resultStyles[state.result.result] || "validation-result invalid"} role="status" aria-live="assertive">
-              <strong>{state.result.result === "valid" ? "VALID" : state.result.result === "already_used" ? "ALREADY USED" : "INVALID"}</strong>
+              <strong>{state.result.result === "valid" ? "BOARDED" : state.result.result === "already_boarded" ? "ALREADY BOARDED" : state.result.result === "already_used" ? "ALREADY USED" : "INVALID"}</strong>
               <span>{state.result.message}</span>
               {state.result.passengerFirstName && <span>Passenger: {state.result.passengerFirstName}</span>}
               {state.result.route && <span>{state.result.route.origin} → {state.result.route.destination}</span>}
               {state.result.usedAt && <span>Used at {new Date(state.result.usedAt).toLocaleString()}</span>}
+              {state.result.boardedAt && <span>Boarded at {new Date(state.result.boardedAt).toLocaleString()}</span>}
             </div>
           )}
         </section>

@@ -150,7 +150,7 @@ const exportMyData = async (req, res, next) => {
     if (!user) return res.status(404).json({ success: false, message: 'User not found', data: null });
     const [tickets, payments] = await Promise.all([
       Ticket.find({ user: user._id })
-        .select('bookingId ticketReference amount status paymentReference paymentStatus paidAt refundedAt purchaseDate usedAt seatNumber trip')
+        .select('bookingId ticketReference amount status paymentReference paymentStatus paidAt refundedAt purchaseDate boardedAt usedAt seatNumber trip')
         .populate({ path: 'trip', select: 'departureTime arrivalTime status route', populate: { path: 'route', select: 'origin destination' } })
         .lean(),
       PaymentAttempt.find({ user: user._id }).select('reference bookingId ticketIds amountKobo status paidAt createdAt').lean()

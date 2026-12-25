@@ -33,6 +33,7 @@ https://public-transport-ticketing-system-5biy.onrender.com
 - Receive a unique ticket reference
 - View booked ticket details
 - View ticket history
+- Show boarding, missed-boarding expiry, and trip-completion ticket statuses
 - Cancel eligible tickets
 - Responsive interface for desktop and mobile devices
 
