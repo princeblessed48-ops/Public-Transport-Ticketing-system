@@ -21,6 +21,7 @@ const TripController = require('../src/controllers/TripController');
 const PaymentService = require('../src/services/paymentService');
 const QrTicketService = require('../src/services/qrTicketService');
 const TripReminderService = require('../src/services/tripReminderService');
+const TripCompletionService = require('../src/services/tripCompletionService');
 const EmailService = require('../src/services/emailService');
 
 jest.setTimeout(180000);
@@ -77,6 +78,39 @@ beforeEach(async () => {
 });
 
 describe('Paystack ticket lifecycle', () => {
+  test('automatically completes only scheduled trips after their arrival time', async () => {
+    const arrived = await Trip.create({
+      route: route._id,
+      departureTime: new Date(Date.now() - 3 * 60 * 60 * 1000),
+      arrivalTime: new Date(Date.now() - 60 * 60 * 1000),
+      availableSeats: 4,
+      totalSeats: 4,
+      status: 'scheduled'
+    });
+    const notArrived = await Trip.create({
+      route: route._id,
+      departureTime: new Date(Date.now() + 60 * 60 * 1000),
+      arrivalTime: new Date(Date.now() + 2 * 60 * 60 * 1000),
+      availableSeats: 4,
+      totalSeats: 4,
+      status: 'scheduled'
+    });
+    const cancelled = await Trip.create({
+      route: route._id,
+      departureTime: new Date(Date.now() - 3 * 60 * 60 * 1000),
+      arrivalTime: new Date(Date.now() - 60 * 60 * 1000),
+      availableSeats: 4,
+      totalSeats: 4,
+      status: 'cancelled'
+    });
+
+    expect(await TripCompletionService.runTripCompletionJob()).toBe(1);
+    expect((await Trip.findById(arrived._id)).status).toBe('completed');
+    expect((await Trip.findById(notArrived._id)).status).toBe('scheduled');
+    expect((await Trip.findById(cancelled._id)).status).toBe('cancelled');
+    expect(await TripCompletionService.runTripCompletionJob()).toBe(0);
+  });
+
   test('valid and invalid webhook signatures are distinguished', () => {
     const body = Buffer.from('{"event":"charge.success"}');
     const signature = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY).update(body).digest('hex');

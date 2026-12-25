@@ -15,7 +15,7 @@ function AuthFrame({ eyebrow, title, children, footer }) {
       </div>
       <div className="auth-aside">
         <span className="aside-number">01</span>
-        <p>Move through the city with less waiting and more certainty.</p>
+        <p>Travel between cities and states with less waiting and more certainty.</p>
       </div>
     </main>
   );

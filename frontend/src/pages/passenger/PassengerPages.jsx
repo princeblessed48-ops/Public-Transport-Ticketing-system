@@ -114,8 +114,8 @@ export function Dashboard() {
           <p className="eyebrow">NEXT DEPARTURES</p>
           <h2>Make your move.</h2>
           <p>
-            Browse scheduled trips and book your seat when the route feels
-            right.
+            Browse scheduled trips between cities and states, then reserve a
+            seat on the route that works for you.
           </p>
           <Link className="button button-dark" to="/trips">
             Explore trips

@@ -86,11 +86,13 @@ if (require.main === module) {
   connectDB().then(() => {
     require('./services/paymentService').startExpiryJob();
     require('./services/tripReminderService').startReminderJob();
+    require('./services/tripCompletionService').startTripCompletionJob();
     const server = app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
     process.once('SIGTERM', () => {
       server.close(async () => {
         require('./services/paymentService').stopExpiryJob();
         require('./services/tripReminderService').stopReminderJob();
+        require('./services/tripCompletionService').stopTripCompletionJob();
         await mongoose.disconnect();
         process.exit(0);
       });

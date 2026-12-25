@@ -540,6 +540,7 @@ Creates a new trip. Choose a supported `vehicleType` to derive passenger capacit
 - Arrival time must be later than departure time.
 - Available seats cannot be negative.
 - Status can be `scheduled`, `completed`, or `cancelled`.
+- Scheduled trips are automatically marked `completed` once `arrivalTime` is reached. Only admin-authenticated trip endpoints can create or change trip status.
 
 **Success:** `201 Created`
 

@@ -243,3 +243,15 @@ Obtain the listed owner confirmations and qualified lawyer review before launch.
 **Verification:** Backend `npm test` passed 64 tests across 10 suites. Frontend `npm test` passed 35 tests across 8 files. Frontend `npm run build` passed. Live Paystack checkout and email delivery were not exercised because they require deployed credentials.
 
 **Remaining:** Booking creation still requires an account; guest checkout was not added. The app can show a live countdown while the ticket page is open, and sends the existing scheduled pre-trip email reminder. Confirm no-show refund policy and any exceptions with the owner before launch.
+
+## Automatic Trip Completion and Interstate Copy
+
+**Status:** Implemented on `feature/hardening-and-payments`.
+
+**Changes:** Added a backend lifecycle job that changes scheduled trips to completed when their arrival time is reached, runs immediately at startup and every 15 seconds, and leaves cancelled trips unchanged. Trip creation/status edits remain behind admin-only API routes; the admin trip form explains automatic completion and admin control. Updated the passenger dashboard, landing page, and login/register aside to describe travel between cities and states rather than city-only travel.
+
+**Files touched:** `backend/src/services/tripCompletionService.js`, `backend/src/app.js`, `backend/tests/payments.test.js`, `backend/tests/authorization.test.js`, `frontend/src/pages/admin/AdminPages.jsx`, `frontend/src/pages/passenger/PassengerPages.jsx`, `frontend/src/pages/public/AuthPages.jsx`, `frontend/src/pages/public/Landing.jsx`, `README.md`, `API_DOCUMENTATION.md`, and this report.
+
+**Verification:** Backend `npm test` passed 66 tests across 10 suites, including automatic trip completion and passenger status-change rejection. Frontend `npm run build` passed. `git diff --check` passed.
+
+**Remaining:** Completion is persisted by the running backend worker; while it is active, status updates are expected within 15 seconds of scheduled arrival. Admins may also manually change the trip status.
