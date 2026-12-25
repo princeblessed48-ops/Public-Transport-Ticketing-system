@@ -13,7 +13,7 @@ const initialize = async (req, res, next) => {
 
 const verify = async (req, res, next) => {
   try {
-    const data = await PaymentService.verifyPayment(req.params.reference, req.user.id);
+    const data = await PaymentService.verifyPayment(req.params.reference, req.user?.id);
     res.json({ success: true, message: 'Payment verified', data });
   } catch (error) { next(error); }
 };

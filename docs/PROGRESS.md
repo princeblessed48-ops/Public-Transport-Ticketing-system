@@ -154,6 +154,20 @@ The final focused backend rerun after the narrow deletion-error guard did not re
 
 **Remaining security items:** Frontend audit still reports 2 moderate production React Router advisories and 3 moderate/2 critical development advisories involving Vitest/tinypool. npm says eliminating the development findings requires `npm audit fix --force` and Vitest 5; that breaking upgrade was not applied. The production React Router issue also requires a breaking major upgrade according to npm, so it remains for deliberate review. The dependency `react-router-dom` on the backend was retained from the PR target to preserve its manifest entry, though the backend does not import it. Git staged whitespace validation reports one extra blank line at EOF in the auto-merged `frontend/src/pages/public/Landing.jsx`; no code lines were removed or rewritten from either side. Resolve that cosmetic warning before committing only if the owner approves editing the auto-merged frontend file.
 
+## Ticket Lifecycle and Paystack Channels
+
+**Status:** Implemented and verified on `feature/hardening-and-payments`.
+
+**Changes:** Scanning a paid active ticket now records it as `boarded`; paid active tickets expire after the configured post-departure boarding window if unscanned; boarded tickets become `used` after the trip arrival time. The existing 15-second trip job performs scheduled transitions, and a late scan expires the ticket immediately. Admin filters/status controls, seat accounting, QR feedback, ticket export, API docs, and legal wording recognize the new state. The migration script rebuilds the unique seat index to retain boarded seat claims.
+
+**Paystack decision:** Checkout leaves `channels` unset, so Paystack displays methods enabled for the merchant account. Its currently documented transaction API channels do not include OPay; this code does not claim OPay support or send an unsupported channel. A direct OPay provider integration is separate work and needs its own approved API configuration and settlement/webhook flow.
+
+**Files touched:** Ticket/trip/admin/auth backend controllers and services, ticket model and migration script, lifecycle tests, frontend admin scanner/status UI and legal copy, `README.md`, `backend/README.md`, `API_DOCUMENTATION.md`, `docs/DATA_INVENTORY.md`, this report, and `legalConfig.js`.
+
+**Verification:** `npm test` passed all 68 tests across 10 backend suites. `npm run build` passed in the frontend. Editor diagnostics reported no errors, and `git diff --check` passed.
+
+**Remaining:** No live Paystack checkout was performed. Before deploying to an existing database, back it up and run `node scripts/migrate-existing-tickets.js` with the API stopped so the unique seat index is updated. The migration was not run against the configured database in this task.
+
 ## PR #2 Merge Repair
 
 **Status:** Merged locally on `feature/hardening-and-payments`; backend tests and frontend build passed. Ready to commit and push the merge.
@@ -231,3 +245,27 @@ Obtain the listed owner confirmations and qualified lawyer review before launch.
 **Verification:** Backend `npm test` passed 63 tests across 10 suites. Frontend `npm test` passed 34 tests across 8 files. Frontend `npm run build` passed. `git diff --check` passed.
 
 **Remaining:** Existing trips are not migrated automatically; they retain their current manual or legacy seat map until an admin selects a vehicle type. A change that conflicts with live ticket seat IDs is rejected rather than rewriting ticket assignments.
+
+## Payment Return and Boarding Reminders
+
+**Status:** Implemented on `feature/hardening-and-payments`.
+
+**Changes:** The Paystack callback and payment verification endpoint are now accessible without an active login, so completing checkout no longer forces a login/logout loop. Verification still requires the random payment reference and returns only ticket IDs, references, and statuses; signed-in users can open the exact ticket and QR directly. Ticket details show a live departure countdown and a missed-departure no-refund warning. Trip reminder emails now mention preparing to board and the countdown. Terms and the refund page describe the observed cutoff behavior while leaving final no-show rules and exceptions for owner confirmation.
+
+**Files touched:** `backend/src/controllers/PaymentController.js`, `backend/src/routes/PaymentRoutes.js`, `backend/src/services/paymentService.js`, `backend/src/services/emailService.js`, `backend/tests/payments.test.js`, `frontend/src/App.jsx`, `frontend/src/pages/public/PaymentCallback.jsx`, `frontend/src/pages/passenger/TicketDetail.jsx`, `frontend/src/pages/passenger/TicketDetail.test.jsx`, `frontend/src/pages/public/LegalPages.jsx`, `API_DOCUMENTATION.md`, and this report.
+
+**Verification:** Backend `npm test` passed 64 tests across 10 suites. Frontend `npm test` passed 35 tests across 8 files. Frontend `npm run build` passed. Live Paystack checkout and email delivery were not exercised because they require deployed credentials.
+
+**Remaining:** Booking creation still requires an account; guest checkout was not added. The app can show a live countdown while the ticket page is open, and sends the existing scheduled pre-trip email reminder. Confirm no-show refund policy and any exceptions with the owner before launch.
+
+## Automatic Trip Completion and Interstate Copy
+
+**Status:** Implemented on `feature/hardening-and-payments`.
+
+**Changes:** Added a backend lifecycle job that changes scheduled trips to completed when their arrival time is reached, runs immediately at startup and every 15 seconds, and leaves cancelled trips unchanged. Trip creation/status edits remain behind admin-only API routes; the admin trip form explains automatic completion and admin control. Updated the passenger dashboard, landing page, and login/register aside to describe travel between cities and states rather than city-only travel.
+
+**Files touched:** `backend/src/services/tripCompletionService.js`, `backend/src/app.js`, `backend/tests/payments.test.js`, `backend/tests/authorization.test.js`, `frontend/src/pages/admin/AdminPages.jsx`, `frontend/src/pages/passenger/PassengerPages.jsx`, `frontend/src/pages/public/AuthPages.jsx`, `frontend/src/pages/public/Landing.jsx`, `README.md`, `API_DOCUMENTATION.md`, and this report.
+
+**Verification:** Backend `npm test` passed 66 tests across 10 suites, including automatic trip completion and passenger status-change rejection. Frontend `npm run build` passed. `git diff --check` passed.
+
+**Remaining:** Completion is persisted by the running backend worker; while it is active, status updates are expected within 15 seconds of scheduled arrival. Admins may also manually change the trip status.

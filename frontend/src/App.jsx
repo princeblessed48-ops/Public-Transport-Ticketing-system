@@ -55,7 +55,6 @@ export default function App() {
               <Route path="/reset-password/:token" element={<ResetPassword />} />
               
               <Route element={<ProtectedRoute />}>
-                <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/trips" element={<Trips />} />
@@ -75,6 +74,7 @@ export default function App() {
                   <Route path="/admin/users" element={<Suspense fallback={<div className="page-shell"><LoadingState label="Loading users..." /></div>}><AdminUsers /></Suspense>} />
                 </Route>
               </Route>
+              <Route path="/payment/callback" element={<PaymentCallback />} />
               
               <Route path="*" element={<NotFound />} />
             </Routes>

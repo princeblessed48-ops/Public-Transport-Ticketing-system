@@ -208,7 +208,7 @@ const validateTicket = async (req, res, next) => {
       ? { _id: qrPayload.ticketId, ticketReference: qrPayload.reference }
       : { ticketReference: scannedCode };
     const ticket = await Ticket.findOne(ticketQuery)
-      .select('ticketReference status paymentStatus usedAt trip user')
+      .select('ticketReference status paymentStatus boardedAt usedAt trip user')
       .populate('user', 'name')
       .populate({ path: 'trip', select: 'departureTime arrivalTime status route', populate: { path: 'route', select: 'origin destination' } });
 
@@ -221,8 +221,11 @@ const validateTicket = async (req, res, next) => {
     if (ticket.status === 'used') {
       return res.json({ success: true, message: 'Ticket already used', data: { result: 'already_used', usedAt: ticket.usedAt, ...safeData } });
     }
+    if (ticket.status === 'boarded') {
+      return res.json({ success: true, message: 'Ticket already boarded', data: { result: 'already_boarded', boardedAt: ticket.boardedAt, ...safeData } });
+    }
     if (ticket.status === 'cancelled') return res.json({ success: true, message: 'Ticket is cancelled', data: { result: 'cancelled', ...safeData } });
-    if (ticket.status === 'expired') return res.json({ success: true, message: 'Ticket reservation expired', data: { result: 'expired', ...safeData } });
+    if (ticket.status === 'expired') return res.json({ success: true, message: 'Ticket expired', data: { result: 'expired', ...safeData } });
     if (ticket.status !== 'active' || ticket.paymentStatus !== 'paid') {
       return res.json({ success: true, message: 'Ticket is unpaid or inactive', data: { result: 'unpaid', ...safeData } });
     }
@@ -233,24 +236,34 @@ const validateTicket = async (req, res, next) => {
     const { before: beforeMinutes, after: afterMinutes } = getBoardingWindowMinutes();
     const now = Date.now();
     const departure = new Date(ticket.trip?.departureTime).getTime();
-    if (!Number.isFinite(departure) || now < departure - beforeMinutes * 60000 || now > departure + afterMinutes * 60000) {
+    if (!Number.isFinite(departure)) {
+      return res.json({ success: true, message: 'Ticket is outside the boarding window', data: { result: 'wrong_trip', ...safeData } });
+    }
+    if (now > departure + afterMinutes * 60000) {
+      await Ticket.updateOne({ _id: ticket._id, status: 'active', paymentStatus: 'paid' }, { $set: { status: 'expired' } });
+      return res.json({ success: true, message: 'Boarding window has passed; ticket expired', data: { result: 'expired', ...safeData } });
+    }
+    if (now < departure - beforeMinutes * 60000) {
       return res.json({ success: true, message: 'Ticket is outside the boarding window', data: { result: 'wrong_trip', ...safeData } });
     }
 
-    const usedAt = new Date();
+    const boardedAt = new Date();
     const updated = await Ticket.findOneAndUpdate(
       { _id: ticket._id, status: 'active', paymentStatus: 'paid' },
-      { $set: { status: 'used', usedAt, validatedBy: req.user.id } },
+      { $set: { status: 'boarded', boardedAt, validatedBy: req.user.id } },
       { new: true }
     );
     if (!updated) {
-      const current = await Ticket.findById(ticket._id).select('status usedAt');
+      const current = await Ticket.findById(ticket._id).select('status boardedAt usedAt');
       if (current?.status === 'used') {
         return res.json({ success: true, message: 'Ticket already used', data: { result: 'already_used', usedAt: current.usedAt, ...safeData } });
       }
+      if (current?.status === 'boarded') {
+        return res.json({ success: true, message: 'Ticket already boarded', data: { result: 'already_boarded', boardedAt: current.boardedAt, ...safeData } });
+      }
       return res.json({ success: true, message: 'Ticket is no longer valid', data: { result: current?.status || 'not_found', ...safeData } });
     }
-    return res.json({ success: true, message: 'Ticket valid. Boarding recorded.', data: { result: 'valid', usedAt, ...safeData } });
+    return res.json({ success: true, message: 'Ticket valid. Boarding recorded.', data: { result: 'valid', boardedAt, ...safeData } });
   } catch (error) { next(error); }
 };
 

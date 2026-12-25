@@ -53,6 +53,22 @@ describe('Authentication and authorization middleware', () => {
     expect(response.body.message).toBe('You do not have permission to perform this action');
   });
 
+  test('passenger cannot change trip status', async () => {
+    const token = jwt.sign(
+      { id: '507f1f77bcf86cd799439011', role: 'passenger' },
+      process.env.JWT_SECRET,
+      { expiresIn: '5m' }
+    );
+
+    const response = await request(app)
+      .put('/api/trips/507f1f77bcf86cd799439012')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ status: 'completed' });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.body.message).toBe('You do not have permission to perform this action');
+  });
+
   test('database role overrides the role embedded in the token', async () => {
     const token = jwt.sign(
       { id: '507f1f77bcf86cd799439011', role: 'admin' },

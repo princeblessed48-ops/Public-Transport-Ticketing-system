@@ -53,7 +53,7 @@ const sendTripReminder = (user, ticket) => {
   return sendEmail({
     to: user.email,
     subject: 'Your Routely trip is coming up',
-    text: `Hello ${user.name},\n\nA reminder that your trip from ${origin} to ${destination} departs at ${departure}.\nTicket reference: ${ticket.ticketReference}\n\nWe look forward to seeing you on board.`
+    text: `Hello ${user.name},\n\nA reminder that your trip from ${origin} to ${destination} departs at ${departure}. Please arrive before departure and have your ticket ready. You can see a live departure countdown on your ticket page. Missed departures are not eligible for a refund.\nTicket reference: ${ticket.ticketReference}\n\nWe look forward to seeing you on board.`
   });
 };
 

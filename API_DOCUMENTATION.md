@@ -274,6 +274,8 @@ Requires a valid JWT and `{ "currentPassword": "...", "confirmation": "DELETE" }
 
 Paystack hosted checkout is used for payment. Card details are entered only on Paystack. The backend secret is configured with `PAYSTACK_SECRET_KEY` and is never returned to the frontend.
 
+Checkout initialization does not pass a `channels` list, so Paystack determines available methods from the merchant integration settings. OPay is not listed as a supported channel in Paystack's current transaction API documentation; this application does not directly integrate OPay.
+
 ### POST `/api/tickets/createticket`
 
 Reserves seats and creates pending ticket records. Body: `{ "trip": "TRIP_ID", "quantity": 1 }`; quantity is optional and must be 1–5. The response data includes `bookingId` and the created `tickets` array. The booking must be paid before `reservedUntil`.
@@ -284,13 +286,13 @@ Requires authentication. Body: `{ "ticketId": "TICKET_ID" }` or `{ "bookingId": 
 
 ### GET `/api/payments/verify/:reference`
 
-Requires authentication and verifies the transaction with Paystack. Only a successful NGN payment matching the expected kobo amount activates the booking. Repeated verification is idempotent.
+Public callback endpoint; possession of the high-entropy payment reference is required. Verifies the transaction with Paystack and returns only ticket IDs, references, and statuses. Only a successful NGN payment matching the expected kobo amount activates the booking. Repeated verification is idempotent.
 
 ### POST `/api/payments/webhook`
 
 Public Paystack webhook. Configure this URL in Paystack: `https://YOUR_API_HOST/api/payments/webhook`. Requests are authenticated with `x-paystack-signature` HMAC-SHA512 over the raw JSON body. Invalid signatures receive 401.
 
-Pending tickets expire after `PENDING_TICKET_MINUTES` (default 15); held seats are released once. A paid cancellation starts a refund. `refund_failed` tickets need admin follow-up.
+Pending tickets expire after `PENDING_TICKET_MINUTES` (default 15); held seats are released once. A paid cancellation starts a refund. `refund_failed` tickets need admin follow-up. Active paid ticket details show a live departure countdown and a missed-departure no-refund notice.
 
 ## Ticket QR and boarding validation
 
@@ -300,7 +302,7 @@ Returns ticket details for the owner or admin. Paid active tickets include a sig
 
 ### POST `/api/tickets/validate`
 
-Requires an admin or conductor account. Body: `{ "code": "SIGNED_QR_TOKEN_OR_TICKET_REFERENCE" }`. A paid active ticket inside the configured boarding window is atomically changed to `used`. Results include `valid`, `already_used`, `cancelled`, `expired`, `unpaid`, `wrong_trip`, or `not_found`; passenger data is limited to first name and route.
+Requires an admin or conductor account. Body: `{ "code": "SIGNED_QR_TOKEN_OR_TICKET_REFERENCE" }`. A paid active ticket inside the configured boarding window is atomically changed to `boarded`. The background trip lifecycle job expires paid active tickets after the boarding window closes and changes boarded tickets to `used` after arrival. Results include `valid`, `already_boarded`, `already_used`, `cancelled`, `expired`, `unpaid`, `wrong_trip`, or `not_found`; passenger data is limited to first name and route.
 
 ## Admin reporting and user access
 
@@ -540,6 +542,7 @@ Creates a new trip. Choose a supported `vehicleType` to derive passenger capacit
 - Arrival time must be later than departure time.
 - Available seats cannot be negative.
 - Status can be `scheduled`, `completed`, or `cancelled`.
+- Scheduled trips are automatically marked `completed` once `arrivalTime` is reached. Only admin-authenticated trip endpoints can create or change trip status.
 
 **Success:** `201 Created`
 
@@ -705,6 +708,7 @@ Changes a ticket's status.
 Allowed values:
 
 - `active`
+- `boarded`
 - `used`
 - `cancelled`
 
@@ -759,7 +763,7 @@ Allowed values:
 | trip | ObjectId | Required Trip reference |
 | ticketReference | String | Required and unique |
 | amount | Number | Taken from stored route fare during booking |
-| status | String | `active`, `used`, or `cancelled` |
+| status | String | `pending`, `active`, `boarded`, `used`, `cancelled`, or `expired` |
 | purchaseDate | Date | Defaults to current time |
 
 ---

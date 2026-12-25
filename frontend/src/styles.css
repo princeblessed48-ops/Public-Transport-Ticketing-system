@@ -574,7 +574,8 @@ h2 {
   color: #334155;
 }
 .status-scheduled,
-.status-active {
+.status-active,
+.status-boarded {
   background: #e5f7eb;
   color: #14532d;
 }

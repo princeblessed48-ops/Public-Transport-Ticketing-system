@@ -1,7 +1,7 @@
 const { publicRefundPolicy } = require('./refundPolicy');
 
-const LEGAL_VERSION = '2026-10-27.1';
-const LEGAL_EFFECTIVE_DATE = '2026-10-27';
+const LEGAL_VERSION = '2026-12-25.1';
+const LEGAL_EFFECTIVE_DATE = '2026-12-25';
 
 const getCancellationCutoffHours = () => {
   const configuredHours = Number(process.env.CANCEL_CUTOFF_HOURS || 2);

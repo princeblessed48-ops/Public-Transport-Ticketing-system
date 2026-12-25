@@ -10,7 +10,7 @@ const escapeRegex = require('../utils/escapeRegex');
 
 const buildTicketFilter = async (query) => {
   const filter = {};
-  if (typeof query.status === 'string' && ['pending', 'active', 'used', 'cancelled', 'expired'].includes(query.status)) filter.status = query.status;
+  if (typeof query.status === 'string' && ['pending', 'active', 'boarded', 'used', 'cancelled', 'expired'].includes(query.status)) filter.status = query.status;
   if (typeof query.paymentStatus === 'string' && ['unpaid', 'paid', 'refunded', 'refund_pending', 'refund_failed'].includes(query.paymentStatus)) filter.paymentStatus = query.paymentStatus;
   if (query.route) {
     if (!mongoose.isValidObjectId(query.route)) {
@@ -157,7 +157,7 @@ const updateTicketStatus = async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid ticket ID', data: null });
     const { status } = req.body;
-    if (!['active', 'used', 'cancelled'].includes(status)) return res.status(400).json({ success: false, message: 'Status must be active, used or cancelled', data: null });
+    if (!['active', 'boarded', 'used', 'cancelled'].includes(status)) return res.status(400).json({ success: false, message: 'Status must be active, boarded, used or cancelled', data: null });
     if (status === 'cancelled') {
       const result = await TicketLifecycle.cancelTicket({ ticketId: req.params.id, userId: req.user.id, isAdmin: true });
       if (result.status !== 200) return res.status(result.status).json({ success: false, message: result.message, data: null });
@@ -165,8 +165,14 @@ const updateTicketStatus = async (req, res, next) => {
     }
     const existing = await Ticket.findById(req.params.id).select('paymentStatus');
     if (!existing) return res.status(404).json({ success: false, message: 'Ticket not found', data: null });
-    if (status === 'used' && existing.paymentStatus !== 'paid') return res.status(400).json({ success: false, message: 'Only paid tickets can be marked used', data: null });
-    const ticket = await Ticket.findByIdAndUpdate(req.params.id, { status }, { new: true, runValidators: true });
+    if (['boarded', 'used'].includes(status) && existing.paymentStatus !== 'paid') return res.status(400).json({ success: false, message: 'Only paid tickets can be marked boarded or used', data: null });
+    const updates = { status };
+    if (status === 'boarded') {
+      updates.boardedAt = new Date();
+      updates.validatedBy = req.user.id;
+    }
+    if (status === 'used') updates.usedAt = new Date();
+    const ticket = await Ticket.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
     if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found', data: null });
     res.json({ success: true, message: 'Ticket status updated successfully', data: await TicketController.ticketDetails({ _id: ticket._id }).then((items) => items[0]) });
   } catch (error) { next(error); }

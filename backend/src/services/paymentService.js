@@ -188,7 +188,7 @@ const markAttemptPaid = async (reference, providerData) => {
 };
 
 const verifyPayment = async (reference, userId) => {
-  const attempt = await PaymentAttempt.findOne({ reference, user: userId });
+  const attempt = await PaymentAttempt.findOne({ reference, ...(userId ? { user: userId } : {}) });
   if (!attempt) {
     const error = new Error('Payment reference not found');
     error.statusCode = 404;

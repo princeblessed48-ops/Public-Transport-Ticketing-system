@@ -1,8 +1,8 @@
 # Routely | Public Transport Ticketing
 
-A full-stack web application designed to simplify public transport trip discovery, ticket booking, and transport management under the Routely brand.
+A full-stack web application designed to simplify inter-state public transport trip discovery, ticket booking, and transport management under the Routely brand.
 
-The system allows passengers to register, find available trips, book tickets, and manage their bookings. Administrators can manage routes, trips, fares, and issued tickets.
+The system allows passengers to register, find trips between cities and states, book tickets, and manage their bookings. Administrators can manage routes, trips, fares, and issued tickets. Scheduled trips are automatically marked completed once their arrival time is reached.
 
 This project was developed as a collaborative capstone project by **Group 72**.
 
@@ -33,6 +33,7 @@ https://public-transport-ticketing-system-5biy.onrender.com
 - Receive a unique ticket reference
 - View booked ticket details
 - View ticket history
+- Show boarding, missed-boarding expiry, and trip-completion ticket statuses
 - Cancel eligible tickets
 - Responsive interface for desktop and mobile devices
 

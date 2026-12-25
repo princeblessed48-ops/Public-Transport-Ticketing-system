@@ -8,8 +8,8 @@ export default function Landing() {
           <p className="eyebrow">PUBLIC TRANSPORT, MADE SIMPLE</p>
           <h1>Every journey starts with a better plan.</h1>
           <p className="hero-lede">
-            Find reliable trips, see the fare before you book, and keep every
-            ticket in one place.
+            Find inter-state trips, compare fares before you book, and keep
+            every ticket in one place.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary" to="/register">
@@ -41,12 +41,11 @@ export default function Landing() {
         </div>
         <div>
           <strong>Built for the road</strong>
-          <span>Simple tools for daily movement.</span>
+          <span>Simple tools for journeys across state lines.</span>
         </div>
       </section>
     </main>
   );
 }
-
 
 

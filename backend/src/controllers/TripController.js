@@ -83,7 +83,7 @@ const getTrip = async (req, res, next) => {
     const trip = await Trip.findById(req.params.id).populate('route', 'origin destination fare distanceKm status');
     if (!trip) return res.status(404).json({ success: false, message: 'Trip not found', data: null });
     const occupiedSeats = trip.seatLayout
-      ? await Ticket.find({ trip: trip._id, seatNumber: { $exists: true }, status: { $in: ['pending', 'active', 'used'] } }).distinct('seatNumber')
+      ? await Ticket.find({ trip: trip._id, seatNumber: { $exists: true }, status: { $in: ['pending', 'active', 'boarded', 'used'] } }).distinct('seatNumber')
       : [];
     const vehicleLayout = trip.vehicleType ? VehicleLayouts.expandVehicleLayout(trip.vehicleType) : null;
     res.json({
@@ -156,8 +156,8 @@ const updateTrip = async (req, res, next) => {
     if (update.route && !mongoose.isValidObjectId(update.route)) return res.status(400).json({ success: false, message: 'Invalid route ID', data: null });
     if (update.route && !(await Route.exists({ _id: update.route }))) return res.status(404).json({ success: false, message: 'Route not found', data: null });
 
-    const liveTickets = await Ticket.find({ trip: tripBeforeUpdate._id, status: { $in: ['pending', 'active', 'used'] } }).select('seatNumber status').lean();
-    const ticketsSold = liveTickets.filter((ticket) => ticket.status === 'active' || ticket.status === 'used').length;
+    const liveTickets = await Ticket.find({ trip: tripBeforeUpdate._id, status: { $in: ['pending', 'active', 'boarded', 'used'] } }).select('seatNumber status').lean();
+    const ticketsSold = liveTickets.filter((ticket) => ['active', 'boarded', 'used'].includes(ticket.status)).length;
     const historicalTickets = await Ticket.countDocuments({ trip: tripBeforeUpdate._id });
     const totalSeats = tripBeforeUpdate.totalSeats ?? tripBeforeUpdate.availableSeats + historicalTickets;
     if (Object.prototype.hasOwnProperty.call(update, 'vehicleType')) {

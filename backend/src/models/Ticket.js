@@ -9,13 +9,14 @@ const ticketSchema = new mongoose.Schema(
     bookingId: { type: String, required: true, index: true },
     ticketReference: { type: String, required: true, unique: true },
     amount: { type: Number, required: true, min: 0 },
-    status: { type: String, enum: ['pending', 'active', 'used', 'cancelled', 'expired'], default: 'pending' },
+    status: { type: String, enum: ['pending', 'active', 'boarded', 'used', 'cancelled', 'expired'], default: 'pending' },
     paymentReference: { type: String, unique: true, sparse: true },
     paymentStatus: { type: String, enum: ['unpaid', 'paid', 'refunded', 'refund_pending', 'refund_failed'], default: 'unpaid' },
     paidAt: Date,
     reservedUntil: Date,
     refundedAt: Date,
     qrToken: { type: String, select: false },
+    boardedAt: Date,
     usedAt: Date,
     validatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     reminderSentAt: Date,
@@ -30,7 +31,7 @@ ticketSchema.index({ trip: 1 });
 ticketSchema.index({ status: 1, reservedUntil: 1 });
 ticketSchema.index(
   { trip: 1, seatNumber: 1 },
-  { unique: true, partialFilterExpression: { seatNumber: { $type: 'string' }, status: { $in: ['pending', 'active', 'used'] } } }
+  { unique: true, partialFilterExpression: { seatNumber: { $type: 'string' }, status: { $in: ['pending', 'active', 'boarded', 'used'] } } }
 );
 
 module.exports = mongoose.model('Ticket', ticketSchema);
