@@ -17,6 +17,10 @@ const ticketDetails = (query) => Ticket.find(query)
 
 const createTicket = async (req, res, next) => {
   try {
+    const bookingUser = await require('../models/User').findById(req.user.id).select('emailVerifiedAt emailVerificationToken');
+    if (bookingUser?.emailVerifiedAt === null || (bookingUser?.emailVerifiedAt === undefined && bookingUser?.emailVerificationToken)) {
+      return res.status(403).json({ success: false, message: 'Verify your email address before booking', data: null });
+    }
     const { trip: tripId } = req.body;
     const quantity = req.body.quantity === undefined ? 1 : Number(req.body.quantity);
     if (!tripId) return res.status(400).json({ success: false, message: 'Trip is required', data: null });

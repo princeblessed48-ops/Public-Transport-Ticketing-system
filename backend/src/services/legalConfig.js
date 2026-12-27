@@ -1,6 +1,7 @@
 const { publicRefundPolicy } = require('./refundPolicy');
+const legalDetails = require('../../../shared/legalDetails.json');
 
-const LEGAL_VERSION = '2026-12-25.1';
+const LEGAL_VERSION = '2026-12-25.2';
 const LEGAL_EFFECTIVE_DATE = '2026-12-25';
 
 const getCancellationCutoffHours = () => {
@@ -25,6 +26,7 @@ const getPublicLegalConfig = () => ({
   cancelCutoffHours: getCancellationCutoffHours(),
   pendingTicketMinutes: getPendingTicketMinutes(),
   boardingWindowMinutes: getBoardingWindowMinutes(),
+  legalDetails,
   refundPolicy: publicRefundPolicy
 });
 

@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: routely-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - backend/**
+        - shared/**
+        - package.json
+      ignoredPaths:
+        - frontend/**
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGO_URI
+        sync: false
+      - key: MONGODB_DNS_SERVERS
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: QR_SIGNING_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_CALLBACK_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: OPENROUTESERVICE_API_KEY
+        sync: false
+
+  - type: web
+    name: routely-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REQUIRE_LEGAL_DETAILS
+        value: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    buildFilter:
+      paths:
+        - frontend/**
+        - shared/**
+        - package.json
+      ignoredPaths:
+        - backend/**

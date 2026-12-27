@@ -19,6 +19,7 @@ import {
   Register,
   ForgotPassword,
   ResetPassword,
+  VerifyEmail,
 } from "./pages/public/AuthPages";
 import {
   Dashboard,
@@ -53,6 +54,7 @@ export default function App() {
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password/:token" element={<ResetPassword />} />
+              <Route path="/verify-email/:token" element={<VerifyEmail />} />
               
               <Route element={<ProtectedRoute />}>
                 <Route path="/dashboard" element={<Dashboard />} />
@@ -70,7 +72,6 @@ export default function App() {
                   <Route path="/admin/routes" element={<AdminRoutes />} />
                   <Route path="/admin/trips" element={<AdminTrips />} />
                   <Route path="/admin/tickets" element={<AdminTickets />} />
-                  <Route path="/admin/users" element={<Suspense fallback={<div className="page-shell"><LoadingState label="Loading users..." /></div>}><AdminUsers /></Suspense>} />
                   <Route path="/admin/users" element={<Suspense fallback={<div className="page-shell"><LoadingState label="Loading users..." /></div>}><AdminUsers /></Suspense>} />
                 </Route>
               </Route>

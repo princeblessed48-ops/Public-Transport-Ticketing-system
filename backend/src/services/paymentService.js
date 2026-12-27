@@ -221,7 +221,52 @@ const verifyWebhookSignature = (rawBody, signature) => {
   return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 };
 
+const processRefundWebhookEvent = async (event) => {
+  const data = event?.data || {};
+  const candidates = [
+    data.reference,
+    data.transaction_reference,
+    data.transaction?.reference,
+    data.refund_reference,
+    data.merchant_reference,
+    data.refund?.reference
+  ].filter(Boolean);
+  const refundProviderId = data.refund_id || data.refund?.id || data.id;
+
+  let tickets = [];
+  if (refundProviderId) tickets = await Ticket.find({ refundProviderId: String(refundProviderId), paymentStatus: 'refund_pending' });
+  if (!tickets.length) {
+    for (const reference of candidates) {
+      const attempt = await PaymentAttempt.findOne({ reference });
+      if (attempt) {
+        tickets = await Ticket.find({ bookingId: attempt.bookingId, paymentStatus: 'refund_pending' });
+        break;
+      }
+    }
+  }
+
+  if (!tickets.length) return false;
+  const now = new Date();
+  if (event.event === 'refund.processed') {
+    await Ticket.updateMany(
+      { _id: { $in: tickets.map((ticket) => ticket._id) }, paymentStatus: 'refund_pending' },
+      { $set: { paymentStatus: 'refunded', refundedAt: now } }
+    );
+  } else if (event.event === 'refund.failed') {
+    await Ticket.updateMany(
+      { _id: { $in: tickets.map((ticket) => ticket._id) }, paymentStatus: 'refund_pending' },
+      { $set: { paymentStatus: 'refund_failed' } }
+    );
+  } else {
+    return false;
+  }
+  return true;
+};
+
 const processWebhookEvent = async (event) => {
+  if (event?.event === 'refund.processed' || event?.event === 'refund.failed') {
+    return processRefundWebhookEvent(event);
+  }
   if (event?.event !== 'charge.success' || !event.data?.reference) return false;
   const result = await markAttemptPaid(event.data.reference, event.data);
   return result.accepted;
@@ -303,11 +348,74 @@ const refundTickets = async (tickets) => {
       if (!attempt) throw new Error('Paid transaction reference unavailable');
       const refundResponse = await paystack().post('/refund', { transaction: attempt.reference, amount: getRefundAmountKobo(claimed) });
       if (!refundResponse.data?.status) throw new Error('Paystack did not accept the refund request');
-      await Ticket.updateOne({ _id: claimed._id, paymentStatus: 'refund_pending' }, { paymentStatus: 'refunded', refundedAt: new Date() });
+      const refundData = refundResponse.data?.data || refundResponse.data;
+      await Ticket.updateOne(
+        { _id: claimed._id, paymentStatus: 'refund_pending' },
+        {
+          $set: {
+            refundReference: refundData.reference || refundData.transaction?.reference || attempt.reference,
+            refundProviderId: refundData.id ? String(refundData.id) : undefined
+          }
+        }
+      );
     } catch (error) {
       await Ticket.updateOne({ _id: claimed._id, paymentStatus: 'refund_pending' }, { paymentStatus: 'refund_failed' });
     }
   }
+};
+
+let reconciliationInterval;
+let reconciliationRunning = false;
+
+const reconcilePendingPaymentsAndRefunds = async () => {
+  const payments = await PaymentAttempt.find({ status: 'initialized' });
+  for (const attempt of payments) {
+    try {
+      const response = await paystack().get(`/transaction/verify/${encodeURIComponent(attempt.reference)}`);
+      await markAttemptPaid(attempt.reference, response.data?.data || {});
+    } catch (error) {
+      console.warn('Pending payment reconciliation failed');
+    }
+  }
+
+  const refunds = await Ticket.find({ paymentStatus: 'refund_pending', refundProviderId: { $exists: true } });
+  for (const refund of refunds) {
+    try {
+      const response = await paystack().get(`/refund/${encodeURIComponent(refund.refundProviderId)}`);
+      const data = response.data?.data || {};
+      if (['processed', 'processed_successfully', 'success', 'refunded'].includes(String(data.status).toLowerCase())) {
+        await Ticket.updateOne({ _id: refund._id, paymentStatus: 'refund_pending' }, { $set: { paymentStatus: 'refunded', refundedAt: new Date() } });
+      } else if (['failed', 'reversed'].includes(String(data.status).toLowerCase())) {
+        await Ticket.updateOne({ _id: refund._id, paymentStatus: 'refund_pending' }, { $set: { paymentStatus: 'refund_failed' } });
+      }
+    } catch (error) {
+      console.warn('Pending refund reconciliation failed');
+    }
+  }
+};
+
+const runReconciliationJob = async () => {
+  if (reconciliationRunning) return;
+  reconciliationRunning = true;
+  try {
+    await reconcilePendingPaymentsAndRefunds();
+  } catch (error) {
+    console.error('Payment/refund reconciliation job failed');
+  } finally {
+    reconciliationRunning = false;
+  }
+};
+
+const startReconciliationJob = () => {
+  if (reconciliationInterval) return;
+  reconciliationInterval = setInterval(runReconciliationJob, 60 * 1000);
+  reconciliationInterval.unref?.();
+  runReconciliationJob().catch(() => console.error('Payment/refund reconciliation job failed'));
+};
+
+const stopReconciliationJob = () => {
+  clearInterval(reconciliationInterval);
+  reconciliationInterval = undefined;
 };
 
 module.exports = {
@@ -319,5 +427,9 @@ module.exports = {
   expirePendingTickets,
   startExpiryJob,
   stopExpiryJob,
-  refundTickets
+  refundTickets,
+  reconcilePendingPaymentsAndRefunds,
+  runReconciliationJob,
+  startReconciliationJob,
+  stopReconciliationJob
 };

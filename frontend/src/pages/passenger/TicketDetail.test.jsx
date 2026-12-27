@@ -12,6 +12,8 @@ vi.mock("../../services/api", () => ({
 
 describe("TicketDetail", () => {
   beforeEach(() => {
+    const futureDeparture = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const futureArrival = new Date(futureDeparture.getTime() + 2 * 60 * 60 * 1000);
     apiGet.mockResolvedValue({
       data: {
         success: true,
@@ -23,8 +25,8 @@ describe("TicketDetail", () => {
           status: "active",
           paymentStatus: "paid",
           trip: {
-            departureTime: "2026-12-20T10:00:00.000Z",
-            arrivalTime: "2026-12-20T12:00:00.000Z",
+            departureTime: futureDeparture.toISOString(),
+            arrivalTime: futureArrival.toISOString(),
             route: { origin: "Lagos", destination: "Ibadan" },
           },
         },

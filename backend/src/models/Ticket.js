@@ -15,6 +15,8 @@ const ticketSchema = new mongoose.Schema(
     paidAt: Date,
     reservedUntil: Date,
     refundedAt: Date,
+    refundReference: { type: String, index: true },
+    refundProviderId: { type: String, index: true },
     qrToken: { type: String, select: false },
     boardedAt: Date,
     usedAt: Date,

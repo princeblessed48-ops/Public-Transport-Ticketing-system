@@ -1,5 +1,19 @@
 const { Resend } = require('resend');
 
+const getCanonicalFrontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map((url) => url.trim())
+  .filter(Boolean)[0]
+  ?.replace(/\/$/, '') || 'http://localhost:5173';
+
+const formatEmailDate = (value) => value
+  ? new Intl.DateTimeFormat('en-NG', {
+    timeZone: 'Africa/Lagos',
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  }).format(new Date(value))
+  : 'as scheduled';
+
 const sendEmail = async ({ to, subject, text }) => {
   if (!process.env.RESEND_API_KEY) throw new Error('Email service is not configured');
 
@@ -19,6 +33,12 @@ const sendWelcomeEmail = (user) => sendEmail({
   text: `Hello ${user.name},\n\nYour Routely account has been created successfully.\n\nYou can now log in, browse available trips and book your ticket.\n\nThank you for travelling with Routely.`
 });
 
+const sendEmailVerification = (user, verificationUrl) => sendEmail({
+  to: user.email,
+  subject: 'Verify your Routely email address',
+  text: `Hello ${user.name},\n\nVerify your Routely email address: ${verificationUrl}\n\nThis link expires in 24 hours. If you did not create this account, ignore this email.`
+});
+
 const sendPasswordResetEmail = (user, resetUrl) => sendEmail({
   to: user.email,
   subject: 'Reset your Routely password',
@@ -29,9 +49,7 @@ const sendBookingConfirmation = async (tickets, totalAmount) => {
   const firstTicket = tickets[0];
   if (!firstTicket?.user?.email) return;
   const route = firstTicket.trip?.route;
-  const travelTime = firstTicket.trip?.departureTime
-    ? new Date(firstTicket.trip.departureTime).toLocaleString()
-    : 'as scheduled';
+  const travelTime = formatEmailDate(firstTicket.trip?.departureTime);
   const references = tickets.map((ticket) => ticket.ticketReference).join(', ');
   await sendEmail({
     to: firstTicket.user.email,
@@ -49,7 +67,7 @@ const sendRefundNotification = (user, ticket) => sendEmail({
 const sendTripReminder = (user, ticket) => {
   const origin = ticket.trip?.route?.origin || 'your origin';
   const destination = ticket.trip?.route?.destination || 'your destination';
-  const departure = ticket.trip?.departureTime ? new Date(ticket.trip.departureTime).toLocaleString() : 'as scheduled';
+  const departure = formatEmailDate(ticket.trip?.departureTime);
   return sendEmail({
     to: user.email,
     subject: 'Your Routely trip is coming up',
@@ -63,4 +81,4 @@ const sendAccountDeletionConfirmation = (user) => sendEmail({
   text: `Hello ${user.name},\n\nWe received your request to delete your Routely account. We are processing the request now; your personal account details will be anonymised and any refund that cannot be completed will be recorded for follow-up. If you did not request this, please use the support contact shown on the Routely website.`
 });
 
-module.exports = { sendWelcomeEmail, sendPasswordResetEmail, sendBookingConfirmation, sendRefundNotification, sendTripReminder, sendAccountDeletionConfirmation };
+module.exports = { getCanonicalFrontendUrl, formatEmailDate, sendWelcomeEmail, sendEmailVerification, sendPasswordResetEmail, sendBookingConfirmation, sendRefundNotification, sendTripReminder, sendAccountDeletionConfirmation };

@@ -1,6 +1,6 @@
 # Routely Data Inventory
 
-Version: `2026-12-25.1`
+Version: `2026-12-25.2`
 
 Last audited: 2026-12-25
 

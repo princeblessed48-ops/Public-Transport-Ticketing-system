@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import api, { apiError, unwrap } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
+import { LoadingState } from "../../components/common/PageStates";
 
 function AuthFrame({ eyebrow, title, children, footer }) {
   return (
@@ -26,6 +27,24 @@ function Field({ label, ...props }) {
       <span>{label}</span>
       <input {...props} />
     </label>
+  );
+}
+
+export function VerifyEmail() {
+  const { token } = useParams();
+  const [state, setState] = useState({ loading: true, message: "", error: "" });
+  useEffect(() => {
+    api.post(`/api/auth/verify-email/${encodeURIComponent(token)}`)
+      .then((response) => setState({ loading: false, message: unwrap(response).message, error: "" }))
+      .catch((error) => setState({ loading: false, message: "", error: apiError(error) }));
+  }, []);
+  return (
+    <AuthFrame eyebrow="ACCOUNT SECURITY" title="Verify email">
+      {state.loading && <LoadingState label="Verifying email..." />}
+      <Notice type="success">{state.message}</Notice>
+      <Notice>{state.error}</Notice>
+      {!state.loading && <Link className="button button-primary" to="/login">Continue to login</Link>}
+    </AuthFrame>
   );
 }
 

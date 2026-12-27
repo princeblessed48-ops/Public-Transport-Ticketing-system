@@ -210,6 +210,7 @@ For security, the endpoint returns the same generic success response even when a
 ```
 
 The generated reset token expires after 15 minutes.
+Resetting a password increments the account's `authVersion`, invalidating all previously issued JWTs. The user must sign in again.
 
 ---
 
@@ -256,7 +257,7 @@ Requires a valid JWT. Body: `{ "name": "Ada Lovelace" }`. Updates only the curre
 
 ### POST `/api/auth/change-password`
 
-Requires a valid JWT. Body: `{ "currentPassword": "...", "newPassword": "..." }`. The current password must be correct; the new password must be at least 8 characters and contain a letter and a number. Existing sessions are not revoked.
+Requires a valid JWT. Body: `{ "currentPassword": "...", "newPassword": "..." }`. The current password must be correct; the new password must be at least 8 characters and contain a letter and a number. The endpoint increments `authVersion` to revoke existing sessions and returns `{ token, user }` with a fresh token for the current session.
 
 ### POST `/api/auth/me/accept-terms`
 
@@ -309,6 +310,8 @@ Requires an admin or conductor account. Body: `{ "code": "SIGNED_QR_TOKEN_OR_TIC
 - `GET /api/admin/stats?days=30` — MongoDB aggregate dashboard metrics; days is limited to 90.
 - `GET /api/admin/tickets` — paginated ticket list; accepts status, paymentStatus, route, startDate, endDate and search filters.
 - `GET /api/admin/tickets/export.csv` — exports all matching filtered tickets as CSV.
+
+CSV fields beginning with `=`, `+`, `-`, `@`, a tab, or a carriage return are prefixed with an apostrophe to reduce spreadsheet formula execution risk.
 - `GET /api/admin/users?page=1&limit=20&search=...` — paginated user list.
 - `PATCH /api/admin/users/:id/role` with `{ "role": "passenger|conductor|admin" }` — changes role while preserving at least one administrator and disallowing self-demotion.
 
@@ -693,7 +696,7 @@ Returns issued tickets with populated passenger, trip, and route information.
 
 ### PATCH `/api/admin/tickets/:id/status`
 
-Changes a ticket's status.
+Advances a ticket through the allowed status transitions: `active` to `boarded`, `boarded` to `used`, or `active` to `cancelled`. Boarding and use require `paymentStatus: "paid"`; terminal, refunded, or stale states cannot be reactivated.
 
 **Authentication:** Bearer token + Admin role
 
@@ -701,13 +704,12 @@ Changes a ticket's status.
 
 ```json
 {
-  "status": "used"
+  "status": "boarded"
 }
 ```
 
 Allowed values:
 
-- `active`
 - `boarded`
 - `used`
 - `cancelled`

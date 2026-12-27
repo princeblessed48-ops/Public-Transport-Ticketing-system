@@ -8,11 +8,18 @@ const PaymentAttempt = require('../models/PaymentAttempt');
 const AdminRoleLock = require('../models/AdminRoleLock');
 const TicketLifecycle = require('../services/ticketLifecycle');
 const PaymentService = require('../services/paymentService');
-const { sendWelcomeEmail, sendPasswordResetEmail, sendAccountDeletionConfirmation } = require('../services/emailService');
+const { sendWelcomeEmail, sendEmailVerification, sendPasswordResetEmail, sendAccountDeletionConfirmation } = require('../services/emailService');
 const { LEGAL_VERSION } = require('../services/legalConfig');
 const mongoose = require('mongoose');
 
-const safeUser = (user) => ({ id: user._id, name: user.name, email: user.email, role: user.role, termsAcceptedAt: user.termsAcceptedAt, termsVersion: user.termsVersion });
+const isEmailVerified = (user) => Boolean(user.emailVerifiedAt)
+  || (user.emailVerifiedAt === undefined && !user.emailVerificationToken);
+const safeUser = (user) => ({ id: user._id, name: user.name, email: user.email, role: user.role, termsAcceptedAt: user.termsAcceptedAt, termsVersion: user.termsVersion, emailVerified: isEmailVerified(user) });
+const createAuthToken = (user) => jwt.sign(
+  { id: user._id.toString(), role: user.role, authVersion: user.authVersion || 0 },
+  process.env.JWT_SECRET,
+  { expiresIn: '1d' }
+);
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const isValidPassword = (password) => typeof password === 'string'
@@ -44,8 +51,21 @@ const register = async (req, res, next) => {
     if (await User.findOne({ email: email.toLowerCase() })) return res.status(201).json(registrationResponse);
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const user = await User.create({ name, email, password: hashedPassword, termsAcceptedAt: new Date(), termsVersion: LEGAL_VERSION });
+    const rawVerificationToken = crypto.randomBytes(32).toString('hex');
+    const user = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      termsAcceptedAt: new Date(),
+      termsVersion: LEGAL_VERSION,
+      emailVerifiedAt: undefined,
+      emailVerificationToken: crypto.createHash('sha256').update(rawVerificationToken).digest('hex'),
+      emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000)
+    });
     sendWelcomeEmail(user).catch((error) => console.error('Welcome email failed:', error.message));
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, '');
+    sendEmailVerification(user, `${frontendUrl}/verify-email/${rawVerificationToken}`)
+      .catch((error) => console.error('Email verification failed:', error.message));
     res.status(201).json(registrationResponse);
   } catch (error) {
     if (error.code === 11000) return res.status(201).json(registrationResponse);
@@ -65,8 +85,7 @@ const login = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password', data: null });
     }
 
-    // JWT_SECRET signs the token, and expiresIn prevents an old login from lasting forever.
-    const token = jwt.sign({ id: user._id.toString(), role: user.role, authVersion: user.authVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '1d' });
+    const token = createAuthToken(user);
     res.json({ success: true, message: 'Login successful', data: { token, user: safeUser(user), requiresTermsAcceptance: user.termsVersion !== LEGAL_VERSION } });
   } catch (error) {
     next(error);
@@ -86,10 +105,41 @@ const forgotPassword = async (req, res, next) => {
     user.passwordResetToken = crypto.createHash('sha256').update(rawToken).digest('hex');
     user.passwordResetExpires = new Date(Date.now() + 15 * 60 * 1000);
     await user.save();
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, '');
     sendPasswordResetEmail(user, `${frontendUrl}/reset-password/${rawToken}`)
       .catch((error) => console.error('Password reset email failed:', error.message));
     return res.json(genericResponse);
+  } catch (error) { next(error); }
+};
+
+const verifyEmail = async (req, res, next) => {
+  try {
+    const token = req.params.token;
+    if (typeof token !== 'string' || !token) return res.status(400).json({ success: false, message: 'Email verification token is required', data: null });
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await User.findOne({ emailVerificationToken: hashedToken, emailVerificationExpires: { $gt: new Date() } })
+      .select('+emailVerificationToken +emailVerificationExpires');
+    if (!user) return res.status(400).json({ success: false, message: 'Invalid or expired email verification token', data: null });
+    user.emailVerifiedAt = new Date();
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpires = undefined;
+    await user.save();
+    res.json({ success: true, message: 'Email address verified', data: null });
+  } catch (error) { next(error); }
+};
+
+const resendEmailVerification = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.id).select('+emailVerificationToken +emailVerificationExpires');
+    if (!user) return res.status(404).json({ success: false, message: 'User not found', data: null });
+    if (isEmailVerified(user)) return res.json({ success: true, message: 'Email address is already verified', data: null });
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    user.emailVerificationToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+    user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await user.save();
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/$/, '');
+    await sendEmailVerification(user, `${frontendUrl}/verify-email/${rawToken}`);
+    res.json({ success: true, message: 'Verification email sent', data: null });
   } catch (error) { next(error); }
 };
 
@@ -104,6 +154,7 @@ const resetPassword = async (req, res, next) => {
     if (!user) return res.status(400).json({ success: false, message: 'Invalid or expired password reset token', data: null });
 
     user.password = await bcrypt.hash(newPassword, 10);
+    user.authVersion = (user.authVersion || 0) + 1;
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     await user.save();
@@ -196,7 +247,7 @@ const deleteMe = async (req, res, next) => {
     try {
       await sendAccountDeletionConfirmation({ name: user.name, email: user.email });
     } catch (error) {
-      return res.status(502).json({ success: false, message: 'Deletion confirmation email could not be sent; account deletion was not completed', data: null });
+      console.warn('Account deletion confirmation email failed');
     }
 
     const session = await mongoose.startSession();
@@ -256,9 +307,10 @@ const changePassword = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Current password is incorrect', data: null });
     }
     user.password = await bcrypt.hash(newPassword, 10);
+    user.authVersion = (user.authVersion || 0) + 1;
     await user.save();
-    res.json({ success: true, message: 'Password changed successfully. Other active sessions remain signed in.', data: null });
+    res.json({ success: true, message: 'Password changed successfully. Other sessions were signed out.', data: { token: createAuthToken(user), user: safeUser(user) } });
   } catch (error) { next(error); }
 };
 
-module.exports = { register, login, forgotPassword, resetPassword, getMe, updateMe, changePassword, acceptCurrentTerms, exportMyData, deleteMe };
+module.exports = { register, login, forgotPassword, resetPassword, verifyEmail, resendEmailVerification, getMe, updateMe, changePassword, acceptCurrentTerms, exportMyData, deleteMe };

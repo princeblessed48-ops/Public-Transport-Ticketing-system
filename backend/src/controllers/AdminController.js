@@ -8,6 +8,12 @@ const Route = require('../models/Route');
 const User = require('../models/User');
 const escapeRegex = require('../utils/escapeRegex');
 
+const previousStatusByTarget = new Map([
+  ['boarded', 'active'],
+  ['used', 'boarded'],
+  ['cancelled', 'active']
+]);
+
 const buildTicketFilter = async (query) => {
   const filter = {};
   if (typeof query.status === 'string' && ['pending', 'active', 'boarded', 'used', 'cancelled', 'expired'].includes(query.status)) filter.status = query.status;
@@ -128,7 +134,11 @@ const exportTicketsCsv = async (req, res, next) => {
   try {
     const filter = await buildTicketFilter(req.query);
     const tickets = await TicketController.ticketDetails(filter).lean();
-    const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+    const quote = (value) => {
+      const cell = String(value ?? '');
+      const safeCell = /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+      return `"${safeCell.replaceAll('"', '""')}"`;
+    };
     const rows = [['Reference', 'Passenger', 'Email', 'Route', 'Amount NGN', 'Ticket status', 'Payment status', 'Purchased at']];
     for (const ticket of tickets) {
       rows.push([
@@ -157,23 +167,29 @@ const updateTicketStatus = async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid ticket ID', data: null });
     const { status } = req.body;
-    if (!['active', 'boarded', 'used', 'cancelled'].includes(status)) return res.status(400).json({ success: false, message: 'Status must be active, boarded, used or cancelled', data: null });
+    const previousStatus = previousStatusByTarget.get(status);
+    if (!previousStatus) return res.status(400).json({ success: false, message: 'Status must be boarded, used or cancelled', data: null });
+    const existing = await Ticket.findById(req.params.id).select('status paymentStatus');
+    if (!existing) return res.status(404).json({ success: false, message: 'Ticket not found', data: null });
+    if (existing.status !== previousStatus) return res.status(400).json({ success: false, message: 'Invalid ticket status transition', data: null });
+    if (['boarded', 'used'].includes(status) && existing.paymentStatus !== 'paid') return res.status(400).json({ success: false, message: 'Only paid tickets can be boarded or used', data: null });
     if (status === 'cancelled') {
       const result = await TicketLifecycle.cancelTicket({ ticketId: req.params.id, userId: req.user.id, isAdmin: true });
       if (result.status !== 200) return res.status(result.status).json({ success: false, message: result.message, data: null });
       return res.json({ success: true, message: result.message, data: await TicketController.ticketDetails({ _id: req.params.id }).then((items) => items[0]) });
     }
-    const existing = await Ticket.findById(req.params.id).select('paymentStatus');
-    if (!existing) return res.status(404).json({ success: false, message: 'Ticket not found', data: null });
-    if (['boarded', 'used'].includes(status) && existing.paymentStatus !== 'paid') return res.status(400).json({ success: false, message: 'Only paid tickets can be marked boarded or used', data: null });
     const updates = { status };
     if (status === 'boarded') {
       updates.boardedAt = new Date();
       updates.validatedBy = req.user.id;
     }
     if (status === 'used') updates.usedAt = new Date();
-    const ticket = await Ticket.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
-    if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found', data: null });
+    const ticket = await Ticket.findOneAndUpdate(
+      { _id: req.params.id, status: previousStatus, paymentStatus: 'paid' },
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
+    if (!ticket) return res.status(409).json({ success: false, message: 'Ticket status changed while the update was processing', data: null });
     res.json({ success: true, message: 'Ticket status updated successfully', data: await TicketController.ticketDetails({ _id: ticket._id }).then((items) => items[0]) });
   } catch (error) { next(error); }
 };

@@ -84,6 +84,10 @@ Login → Manage Routes → Manage Trips → View and Manage Bookings
 - JSON Web Token (JWT)
 - bcryptjs
 
+## Legal details
+
+Company, registered-address, privacy-email, and support-email values are maintained in `shared/legalDetails.json`. Replace all `[OWNER TO CONFIRM: ...]` placeholders before deployment. The frontend build runs `frontend/scripts/check-legal-details.cjs` and blocks until every detail is supplied. The backend exposes the same values through `GET /api/legal/config`; refund rules are unchanged.
+
 ### External Services
 
 - MongoDB Atlas — cloud database

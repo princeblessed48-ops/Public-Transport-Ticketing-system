@@ -9,6 +9,9 @@ const userSchema = new mongoose.Schema(
     termsAcceptedAt: Date,
     termsVersion: String,
     authVersion: { type: Number, default: 0 },
+    emailVerifiedAt: { type: Date, default: undefined },
+    emailVerificationToken: { type: String, select: false },
+    emailVerificationExpires: { type: Date, select: false },
     deletedAt: Date,
     passwordResetToken: { type: String, select: false },
     passwordResetExpires: { type: Date, select: false }
