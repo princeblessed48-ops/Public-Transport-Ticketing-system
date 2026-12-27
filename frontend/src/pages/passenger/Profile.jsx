@@ -9,7 +9,7 @@ const initialPassword = { currentPassword: "", newPassword: "", confirmPassword:
 const passwordValid = (value) => value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value);
 
 export default function Profile() {
-  const { updateUser, logout } = useAuth();
+  const { login, updateUser, logout } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [password, setPassword] = useState(initialPassword);
@@ -52,6 +52,7 @@ export default function Profile() {
     setState((current) => ({ ...current, savingPassword: true, error: "", success: "" }));
     try {
       const response = unwrap(await api.post("/api/auth/change-password", { currentPassword: password.currentPassword, newPassword: password.newPassword }));
+      login(response.data);
       setPassword(initialPassword);
       setState((current) => ({ ...current, savingPassword: false, success: response.message }));
     } catch (error) {

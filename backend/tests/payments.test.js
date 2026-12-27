@@ -145,7 +145,7 @@ describe('Paystack ticket lifecycle', () => {
     expect(PaymentService.verifyWebhookSignature(body, '00')).toBe(false);
   });
 
-  test('public webhook rejects invalid signatures and immediately acknowledges valid signatures', async () => {
+  test('public webhook rejects invalid signatures and processes valid charge events before acknowledging', async () => {
     const body = JSON.stringify({ event: 'charge.success', data: { reference: 'unknown-ref' } });
     const invalid = await request(app)
       .post('/api/payments/webhook')
@@ -163,6 +163,23 @@ describe('Paystack ticket lifecycle', () => {
     expect(invalid.body.data).toBeNull();
     expect(valid.status).toBe(200);
     expect(valid.body.success).toBe(true);
+  });
+
+  test('public webhook returns 500 when temporary processing fails', async () => {
+    const body = JSON.stringify({ event: 'charge.success', data: { reference: 'temporary-failure' } });
+    const signature = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY).update(Buffer.from(body)).digest('hex');
+    const original = PaymentService.processWebhookEvent;
+    PaymentService.processWebhookEvent = jest.fn().mockRejectedValue(new Error('database temporarily unavailable'));
+
+    const response = await request(app)
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-paystack-signature', signature)
+      .send(body);
+
+    PaymentService.processWebhookEvent = original;
+    expect(response.status).toBe(500);
+    expect(response.body).toMatchObject({ success: false, message: expect.stringContaining('retry') });
   });
 
   test('creates all quantity tickets while atomically reserving seats', async () => {
@@ -374,7 +391,7 @@ describe('Paystack ticket lifecycle', () => {
 
     expect(result.accepted).toBe(true);
     expect(ticket.status).toBe('expired');
-    expect(ticket.paymentStatus).toBe('refunded');
+    expect(ticket.paymentStatus).toBe('refund_pending');
     expect(provider.post).toHaveBeenCalledTimes(2);
   });
 
@@ -499,32 +516,61 @@ describe('Paystack ticket lifecycle', () => {
 
     await PaymentService.refundTickets([paidTicket, failedTicket]);
 
-    expect((await Ticket.findById(paidTicket._id)).paymentStatus).toBe('refunded');
+    expect((await Ticket.findById(paidTicket._id)).paymentStatus).toBe('refund_pending');
     expect((await Ticket.findById(failedTicket._id)).paymentStatus).toBe('refund_failed');
   });
 
-  test('legacy payment initialization is namespaced, authenticated, and validates trip IDs', async () => {
-    const unauthenticated = await request(app)
-      .post('/api/payments/legacy/initialize')
-      .send({ tripId: trip._id.toString() });
-    const invalid = await request(app)
-      .post('/api/payments/legacy/initialize')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ tripId: 'invalid-trip-id' });
+  test('refund processed and failed webhooks close pending refunds idempotently', async () => {
+    const ticket = await Ticket.create({
+      user: passenger._id,
+      trip: trip._id,
+      bookingId: 'refund-webhook-booking',
+      ticketReference: 'TKT-REFUNDHOOK01',
+      amount: route.fare,
+      status: 'cancelled',
+      paymentStatus: 'refund_pending',
+      refundProviderId: 'refund-123'
+    });
 
-    expect(unauthenticated.status).toBe(401);
-    expect(invalid.status).toBe(400);
-    expect(invalid.body.message).toBe('Invalid trip ID');
+    expect(await PaymentService.processWebhookEvent({ event: 'refund.processed', data: { refund_id: 'refund-123' } })).toBe(true);
+    expect((await Ticket.findById(ticket._id)).paymentStatus).toBe('refunded');
+    expect((await Ticket.findById(ticket._id)).refundedAt).toBeTruthy();
+    expect(await PaymentService.processWebhookEvent({ event: 'refund.processed', data: { refund_id: 'refund-123' } })).toBe(false);
+
+    await Ticket.updateOne({ _id: ticket._id }, { $set: { paymentStatus: 'refund_pending', refundedAt: undefined } });
+    expect(await PaymentService.processWebhookEvent({ event: 'refund.failed', data: { refund_id: 'refund-123' } })).toBe(true);
+    expect((await Ticket.findById(ticket._id)).paymentStatus).toBe('refund_failed');
   });
 
-  test('legacy webhook rejects forged signatures', async () => {
-    const response = await request(app)
-      .post('/api/payments/legacy/webhook')
-      .set('x-paystack-signature', 'bad-signature')
-      .set('Content-Type', 'application/json')
-      .send({ event: 'charge.success', data: { reference: 'REF-123' } });
+  test('pending refund reconciliation uses the provider status', async () => {
+    const ticket = await Ticket.create({
+      user: passenger._id,
+      trip: trip._id,
+      bookingId: 'refund-reconcile-booking',
+      ticketReference: 'TKT-REFUNDRECON01',
+      amount: route.fare,
+      status: 'cancelled',
+      paymentStatus: 'refund_pending',
+      refundProviderId: 'refund-reconcile-123'
+    });
+    provider.get.mockResolvedValue({ data: { status: true, data: { status: 'processed' } } });
 
-    expect(response.status).toBe(401);
-    expect(response.body.message).toBe('Invalid Paystack signature');
+    await PaymentService.reconcilePendingPaymentsAndRefunds();
+
+    expect((await Ticket.findById(ticket._id)).paymentStatus).toBe('refunded');
+  });
+
+  test('legacy payment endpoints are removed and return the standard not-found envelope', async () => {
+    const responses = await Promise.all([
+      request(app).post('/api/payments/legacy/initialize').send({ tripId: trip._id.toString() }),
+      request(app).get('/api/payments/legacy/verify/legacy-reference'),
+      request(app).get('/api/payments/legacy/payment-id'),
+      request(app).post('/api/payments/legacy/webhook').send({ event: 'charge.success' })
+    ]);
+
+    for (const response of responses) {
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ success: false, message: 'Endpoint not found', data: null });
+    }
   });
 });

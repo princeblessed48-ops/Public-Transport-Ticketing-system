@@ -18,7 +18,7 @@ const verify = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-const webhook = (req, res) => {
+const webhook = async (req, res) => {
   const signature = req.get('x-paystack-signature');
   if (!PaymentService.verifyWebhookSignature(req.body, signature)) {
     console.warn('Rejected Paystack webhook with invalid signature');
@@ -32,10 +32,13 @@ const webhook = (req, res) => {
     return res.status(400).json({ success: false, message: 'Invalid webhook payload', data: null });
   }
 
-  res.status(200).json({ success: true, message: 'Webhook received', data: null });
-  setImmediate(() => PaymentService.processWebhookEvent(event).catch(() => {
+  try {
+    await PaymentService.processWebhookEvent(event);
+  } catch (error) {
     console.error('Paystack webhook processing failed');
-  }));
+    return res.status(500).json({ success: false, message: 'Webhook processing failed; retry the event', data: null });
+  }
+  res.status(200).json({ success: true, message: 'Webhook processed', data: null });
 };
 
 module.exports = { initialize, verify, webhook };

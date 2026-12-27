@@ -6,6 +6,7 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 jest.mock('../src/services/emailService', () => ({
   sendWelcomeEmail: jest.fn().mockResolvedValue(undefined),
+  sendEmailVerification: jest.fn().mockResolvedValue(undefined),
   sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
   sendBookingConfirmation: jest.fn().mockResolvedValue(undefined),
   sendRefundNotification: jest.fn().mockResolvedValue(undefined),
@@ -99,6 +100,12 @@ describe('Privacy, consent, and account data', () => {
     expect(response.body).toMatchObject({ success: true, data: { legalVersion: LEGAL_VERSION, cancelCutoffHours: 7, refundPolicy: { amountType: 'full-ticket-amount', applicationFeeDeducted: false } } });
     expect(response.body.data.refundPolicy.amountFormula).toContain('ticket.amount in NGN × 100');
     expect(response.body.data).toMatchObject({ pendingTicketMinutes: 15, boardingWindowMinutes: { before: 60, after: 30 } });
+    expect(response.body.data.legalDetails).toMatchObject({
+      companyName: expect.any(String),
+      registeredAddress: expect.any(String),
+      privacyEmail: expect.any(String),
+      supportEmail: expect.any(String)
+    });
     expect(getRefundAmountKobo({ amount: 1250 })).toBe(125000);
   });
 
@@ -155,6 +162,16 @@ describe('Privacy, consent, and account data', () => {
     expect((await Trip.findById(trip._id)).availableSeats).toBe(2);
     expect((await request(app).get('/api/auth/me').set(auth())).status).toBe(401);
     expect((await request(app).post('/api/auth/login').send({ email: 'ada@example.com', password })).status).toBe(401);
+  });
+
+  test('confirmation email failure does not stop account deletion', async () => {
+    jest.spyOn(EmailService, 'sendAccountDeletionConfirmation').mockRejectedValue(new Error('email provider unavailable'));
+
+    const response = await request(app).delete('/api/auth/me').set(auth()).send({ currentPassword: password, confirmation: 'DELETE' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.deleted).toBe(true);
+    expect((await User.findById(user._id)).deletedAt).toBeInstanceOf(Date);
   });
 
   test('unexpected refund errors are recorded and do not stop account deletion', async () => {

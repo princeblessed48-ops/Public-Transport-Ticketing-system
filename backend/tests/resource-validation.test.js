@@ -61,6 +61,17 @@ describe('Resource ID validation', () => {
     expect(response.body.message).toBe('Invalid ticket ID');
   });
 
+  test('ticket scanning has a separate authenticated staff-user limit', async () => {
+    const responses = await Promise.all(Array.from({ length: 31 }, () => request(app)
+      .post('/api/tickets/validate')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: 'TKT-UNKNOWN' })));
+
+    expect(responses.filter((response) => response.statusCode === 429)).toHaveLength(1);
+    expect(responses.find((response) => response.statusCode === 429).body)
+      .toEqual({ success: false, message: 'Too many ticket scans; try again later', data: null });
+  }, 20000);
+
   test('admin ticket status rejects unsupported status before database access', async () => {
     const response = await request(app)
       .patch('/api/admin/tickets/507f1f77bcf86cd799439013/status')
@@ -68,6 +79,6 @@ describe('Resource ID validation', () => {
       .send({ status: 'invalid-status' });
 
     expect(response.statusCode).toBe(400);
-    expect(response.body.message).toBe('Status must be active, boarded, used or cancelled');
+    expect(response.body.message).toBe('Status must be boarded, used or cancelled');
   });
 });

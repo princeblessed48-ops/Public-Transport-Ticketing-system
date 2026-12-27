@@ -1,5 +1,65 @@
 # Phase Progress
 
+## Hardening Items 11–13
+
+**Status:** Implemented and validated.
+
+**Changes:** Replaced the TicketDetail fixture's hardcoded past date with future-relative dates and removed the duplicate `/admin/users` route. Added `render.yaml` for the backend web service and frontend static site, `/health`, SPA rewrite, production environment, secret placeholders, and shared build filters. Added `shared/legalDetails.json` as the single source for company name, registered address, privacy email, and support email. Legal API config exposes these values and the frontend build guard blocks while placeholders remain. The legal version is now `2026-12-25.2`; refund rules were not changed.
+
+**Verification:** Full backend suite passed 78 tests. Full frontend suite passed 36 tests. Frontend build was intentionally blocked by unresolved shared legal placeholders. Backend app module loaded and editor diagnostics were clean. The `render.yaml` frontend build and `/health` configuration were reviewed; no live Render deployment was performed.
+
+**Remaining:** Supply real values in `shared/legalDetails.json` to enable the frontend production build. Other owner confirmations, including DPO details and governing venue, remain explicit placeholders rather than invented values.
+
+## Hardening Items 5–10
+
+**Status:** Implemented and validated.
+
+**Changes:** Refund requests now remain `refund_pending` until `refund.processed`; `refund.failed` sets `refund_failed`; charge/refund webhooks are processed before a response and temporary processing failures return 5xx. Added payment/refund reconciliation jobs. Added separate staff scan limits, an IP browsing limit, and strict login limits. Removed backend React Router and explicitly upgraded frontend React Router to 7.18.8 and Axios to 1.23.0 in both packages. Added migration-safe hashed email verification tokens/resend/booking enforcement and a verification page. Email dates use `Africa/Lagos`, reset/verification URLs use the first configured frontend origin, and account deletion no longer fails when the confirmation email fails.
+
+**Verification:** Full backend suite passed 78 tests. Focused email/account suites passed 16 tests. Frontend production build passed. Frontend audit reports 0 vulnerabilities. Backend audit reports 2 remaining critical MongoDB driver findings for Mongoose 8.24.15 plus test/development findings; Mongoose 9 was tested but reverted because mongodb-memory-server compatibility failed. Frontend test suite passed 35 tests with the known item-11 past-date `TicketDetail` test still failing.
+
+**Remaining:** Mongoose 9 / MongoDB driver critical production audit findings require a later breaking-upgrade compatibility cycle with a compatible mongodb-memory-server/test harness. No live Paystack refund or email-provider delivery was performed.
+
+## Legacy Payment API Removal
+
+**Status:** Implemented; item 1 from the hardening request.
+
+**Changes:** Removed the obsolete trip-based `/api/payments/legacy` endpoints and webhook, controller, `Payment` model, and standalone `paystackService`. The canonical booking-based `PaymentAttempt` integration is unchanged. Removed legacy-only `BACKEND_URL`, `PAYSTACK_PUBLIC_KEY`, and `PAYMENT_TIMEOUT_MINUTES` placeholders from `backend/.env.example`; kept existing runtime `.env` and MongoDB records untouched. Tests assert all removed routes return the standard 404 response.
+
+**Verification:** Focused payment suite passed 25 tests; full backend suite passed 67 tests across 10 suites; frontend production build passed. The removed endpoint regression checks confirm the standard 404 envelope.
+
+**Read-only legacy-ticket query:** `db.tickets.find({ bookingId: { $regex: "^legacy-" } }, { _id: 1, bookingId: 1, ticketReference: 1, status: 1, paymentStatus: 1 })`.
+
+## Ticket Status Transition Guard
+
+**Status:** Implemented; item 2 from the hardening request.
+
+**Changes:** The admin API now permits only `active -> boarded`, `boarded -> used`, and `active -> cancelled`. Boarding/use require a paid ticket; transitions are conditionally updated against the expected current state to reject races. Cancelled, expired, and refunded tickets cannot be reactivated. The admin selector and API documentation show the same transition rules.
+
+**Files touched:** `backend/src/controllers/AdminController.js`, admin/resource-validation tests, `frontend/src/pages/admin/AdminPages.jsx`, `API_DOCUMENTATION.md`, and this report.
+
+**Verification:** Focused admin/resource tests passed 11 tests. Full backend suite passed 69 tests across 10 suites. Frontend production build passed. Frontend tests ran but one existing `TicketDetail` test failed because its hardcoded departure is Dec 20, 2026, already in the past; that is the separately numbered item 11 and was left unchanged to preserve the requested order.
+
+## Password Change and Reset Session Revocation
+
+**Status:** Implemented; item 3 from the hardening request.
+
+**Changes:** Password change and reset now increment `authVersion`, invalidating previously issued JWTs. Password change returns a fresh token and safe user payload; the profile page stores it so the active user remains signed in. Password reset continues to require a normal login afterward.
+
+**Files touched:** `backend/src/controllers/AuthController.js`, password integration tests, `frontend/src/pages/passenger/Profile.jsx`, its new focused test, `API_DOCUMENTATION.md`, and this report.
+
+**Verification:** Focused profile/password integration tests passed 4 tests; full backend suite passed 70 tests across 10 suites. Focused frontend token-storage test passed and the production build passed. Full frontend tests reported 35 passed and one existing `TicketDetail` date-dependent failure, reserved for item 11.
+
+## CSV Formula Neutralization
+
+**Status:** Implemented; item 4 from the hardening request.
+
+**Changes:** CSV cell values beginning with `=`, `+`, `-`, `@`, tab, or carriage return are prefixed with an apostrophe before normal CSV quote escaping. The export integration test covers every requested prefix.
+
+**Files touched:** `backend/src/controllers/AdminController.js`, admin feature tests, `API_DOCUMENTATION.md`, and this report.
+
+**Verification:** Focused admin suite passed 8 tests; full backend suite passed 71 tests across 10 suites. Frontend build passed. Frontend tests reported 35 passed and the same existing item-11 `TicketDetail` failure.
+
 ## Phase 1: Security and Backend Hardening
 
 **Status:** Implemented on `feature/hardening-and-payments`; committed after final checks.

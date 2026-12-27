@@ -33,7 +33,7 @@ If the Node.js DNS resolver cannot resolve an Atlas `mongodb+srv` URI on your ne
 
 `TRIP_REMINDER_INTERVAL_MINUTES` controls the reminder job scan interval (default 1 minute); eligible paid tickets are emailed once as they reach approximately three hours before departure.
 
-The canonical pending-booking payment API uses `POST /api/payments/initialize` with a booking/ticket ID and the signed webhook at `/api/payments/webhook`. The pre-existing trip-based payment API is retained separately under `/api/payments/legacy`: initialize with `tripId`/`quantity`, verify by reference, and read a payment by ID. Its independent `Payment` records and `PAYMENT_TIMEOUT_MINUTES` remain for compatibility; new frontend work should use the canonical pending-booking API. `BACKEND_URL` is used for the legacy callback fallback; `PAYSTACK_PUBLIC_KEY` is a client-facing provider key and must contain only the Paystack public key, never the secret.
+The canonical pending-booking payment API uses `POST /api/payments/initialize` with a booking/ticket ID and the signed webhook at `/api/payments/webhook`. The API creates checkout sessions from server-calculated fares, verifies settlement through Paystack, and records attempts in `PaymentAttempt`. No Paystack secret is exposed to the frontend.
 
 ## Seed scripts
 

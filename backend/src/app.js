@@ -3,7 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const mongoose = require('mongoose');
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
@@ -28,7 +28,6 @@ app.use(cors({
 }));
 
 app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '32kb' }), require('./controllers/PaymentController').webhook);
-app.post('/api/payments/legacy/webhook', express.raw({ type: 'application/json', limit: '32kb' }), require('./controllers/LegacyPaymentController').webhook);
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
 app.use(express.json({ limit: '32kb' }));
 app.use(mongoSanitize());
@@ -36,6 +35,7 @@ app.use(mongoSanitize());
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req, res) => res.status(429).json({ success: false, message: 'Too many requests', data: null })
@@ -85,12 +85,14 @@ const PORT = process.env.PORT || 5000;
 if (require.main === module) {
   connectDB().then(() => {
     require('./services/paymentService').startExpiryJob();
+    require('./services/paymentService').startReconciliationJob();
     require('./services/tripReminderService').startReminderJob();
     require('./services/tripCompletionService').startTripCompletionJob();
     const server = app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
     process.once('SIGTERM', () => {
       server.close(async () => {
         require('./services/paymentService').stopExpiryJob();
+        require('./services/paymentService').stopReconciliationJob();
         require('./services/tripReminderService').stopReminderJob();
         require('./services/tripCompletionService').stopTripCompletionJob();
         await mongoose.disconnect();
