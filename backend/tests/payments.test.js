@@ -504,6 +504,23 @@ describe('Paystack ticket lifecycle', () => {
     expect(response.body.success).toBe(false);
   });
 
+  test('ticket scanning allows 300 requests per staff user after authorization', async () => {
+    const unauthenticated = await request(app).post('/api/tickets/validate').send({ code: 'TKT-UNKNOWN' });
+    expect(unauthenticated.status).toBe(401);
+
+    await User.updateOne({ _id: passenger._id }, { $set: { role: 'conductor' } });
+    let response;
+    for (let scan = 0; scan < 301; scan += 1) {
+      response = await request(app)
+        .post('/api/tickets/validate')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ code: 'TKT-UNKNOWN' });
+    }
+
+    expect(response.status).toBe(429);
+    expect(response.body).toEqual({ success: false, message: 'Too many ticket scans; try again later', data: null });
+  });
+
   test('refund succeeds to refunded and provider failure is recorded', async () => {
     const booking = await book(2);
     provider.post.mockResolvedValue({ data: { status: true, data: { authorization_url: 'https://checkout.paystack.test/session' } } });
