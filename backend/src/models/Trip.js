@@ -26,7 +26,7 @@ const tripSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-tripSchema.pre('validate', function (next) {
+tripSchema.pre('validate', function () {
   if (this.totalSeats === undefined && this.isNew) this.totalSeats = this.availableSeats;
   if (this.totalSeats === undefined && this.availableSeats !== undefined) this.totalSeats = this.availableSeats;
   if (this.totalSeats !== undefined && this.availableSeats > this.totalSeats) {
@@ -35,7 +35,6 @@ tripSchema.pre('validate', function (next) {
   if (this.departureTime && this.arrivalTime && this.arrivalTime <= this.departureTime) {
     this.invalidate('arrivalTime', 'Arrival time must be later than departure time');
   }
-  next();
 });
 
 tripSchema.index({ route: 1, departureTime: 1, status: 1 });

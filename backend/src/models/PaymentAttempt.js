@@ -8,6 +8,8 @@ const paymentAttemptSchema = new mongoose.Schema({
   amountKobo: { type: Number, required: true, min: 1 },
   authorizationUrl: String,
   status: { type: String, enum: ['initialized', 'paid', 'failed'], default: 'initialized' },
+  reconciliationAttempts: { type: Number, default: 0 },
+  nextReconciliationAt: Date,
   paidAt: Date
 }, { timestamps: true });
 

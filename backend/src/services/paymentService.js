@@ -9,6 +9,8 @@ const { getRefundAmountKobo } = require('./refundPolicy');
 const { signTicketQr } = require('./qrTicketService');
 
 const PAYSTACK_URL = 'https://api.paystack.co';
+const PAYMENT_RECONCILIATION_CUTOFF_MS = 24 * 60 * 60 * 1000;
+const PAYMENT_RECONCILIATION_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
 
 const paystack = () => {
   if (!process.env.PAYSTACK_SECRET_KEY) throw new Error('Payment provider is not configured');
@@ -71,7 +73,8 @@ const initializePayment = async ({ userId, ticketId, bookingId }) => {
       bookingId: resolvedBookingId,
       user: userId,
       ticketIds: tickets.map((ticket) => ticket._id),
-      amountKobo
+      amountKobo,
+      nextReconciliationAt: now
     }]);
   } catch (error) {
     if (error.code === 11000) {
@@ -223,44 +226,38 @@ const verifyWebhookSignature = (rawBody, signature) => {
 
 const processRefundWebhookEvent = async (event) => {
   const data = event?.data || {};
-  const candidates = [
-    data.reference,
-    data.transaction_reference,
-    data.transaction?.reference,
-    data.refund_reference,
-    data.merchant_reference,
-    data.refund?.reference
-  ].filter(Boolean);
-  const refundProviderId = data.refund_id || data.refund?.id || data.id;
-
-  let tickets = [];
-  if (refundProviderId) tickets = await Ticket.find({ refundProviderId: String(refundProviderId), paymentStatus: 'refund_pending' });
-  if (!tickets.length) {
-    for (const reference of candidates) {
-      const attempt = await PaymentAttempt.findOne({ reference });
-      if (attempt) {
-        tickets = await Ticket.find({ bookingId: attempt.bookingId, paymentStatus: 'refund_pending' });
-        break;
-      }
+  if (data.currency && data.currency !== 'NGN') return false;
+  let ticket;
+  if (typeof data.refund_reference === 'string' && data.refund_reference) {
+    const matches = await Ticket.find({ refundReference: data.refund_reference, paymentStatus: 'refund_pending' });
+    if (matches.length === 1) [ticket] = matches;
+  }
+  if (!ticket && typeof data.transaction_reference === 'string' && Number.isSafeInteger(Number(data.amount))) {
+    const attempt = await PaymentAttempt.findOne({ reference: data.transaction_reference });
+    if (attempt) {
+      const candidates = await Ticket.find({
+        _id: { $in: attempt.ticketIds },
+        bookingId: attempt.bookingId,
+        paymentStatus: 'refund_pending'
+      });
+      const amountMatches = candidates.filter((candidate) => Math.round(Number(candidate.amount) * 100) === Number(data.amount));
+      if (amountMatches.length === 1) [ticket] = amountMatches;
     }
   }
-
-  if (!tickets.length) return false;
+  if (!ticket) return false;
   const now = new Date();
-  if (event.event === 'refund.processed') {
-    await Ticket.updateMany(
-      { _id: { $in: tickets.map((ticket) => ticket._id) }, paymentStatus: 'refund_pending' },
-      { $set: { paymentStatus: 'refunded', refundedAt: now } }
-    );
-  } else if (event.event === 'refund.failed') {
-    await Ticket.updateMany(
-      { _id: { $in: tickets.map((ticket) => ticket._id) }, paymentStatus: 'refund_pending' },
-      { $set: { paymentStatus: 'refund_failed' } }
-    );
-  } else {
-    return false;
-  }
-  return true;
+  const update = event.event === 'refund.processed'
+    ? { $set: { paymentStatus: 'refunded', refundedAt: now } }
+    : event.event === 'refund.failed'
+      ? { $set: { paymentStatus: 'refund_failed' } }
+      : null;
+  if (!update) return false;
+  const changed = await Ticket.findOneAndUpdate(
+    { _id: ticket._id, paymentStatus: 'refund_pending' },
+    update,
+    { new: true }
+  );
+  return Boolean(changed);
 };
 
 const processWebhookEvent = async (event) => {
@@ -346,14 +343,16 @@ const refundTickets = async (tickets) => {
     try {
       const attempt = await PaymentAttempt.findOne({ bookingId: claimed.bookingId, status: 'paid' }).sort({ paidAt: -1 });
       if (!attempt) throw new Error('Paid transaction reference unavailable');
-      const refundResponse = await paystack().post('/refund', { transaction: attempt.reference, amount: getRefundAmountKobo(claimed) });
+      const refundReference = `RLY-${crypto.randomBytes(16).toString('hex')}`;
+      await Ticket.updateOne({ _id: claimed._id, paymentStatus: 'refund_pending' }, { $set: { refundReference } });
+      const refundResponse = await paystack().post('/refund', { transaction: attempt.reference, amount: getRefundAmountKobo(claimed), reference: refundReference });
       if (!refundResponse.data?.status) throw new Error('Paystack did not accept the refund request');
       const refundData = refundResponse.data?.data || refundResponse.data;
       await Ticket.updateOne(
         { _id: claimed._id, paymentStatus: 'refund_pending' },
         {
           $set: {
-            refundReference: refundData.reference || refundData.transaction?.reference || attempt.reference,
+            refundReference: refundData.reference || refundReference,
             refundProviderId: refundData.id ? String(refundData.id) : undefined
           }
         }
@@ -368,8 +367,22 @@ let reconciliationInterval;
 let reconciliationRunning = false;
 
 const reconcilePendingPaymentsAndRefunds = async () => {
-  const payments = await PaymentAttempt.find({ status: 'initialized' });
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - PAYMENT_RECONCILIATION_CUTOFF_MS);
+  const dueFilter = {
+    status: 'initialized',
+    createdAt: { $gte: cutoff },
+    $or: [{ nextReconciliationAt: { $exists: false } }, { nextReconciliationAt: { $lte: now } }]
+  };
+  const payments = await PaymentAttempt.find(dueFilter);
   for (const attempt of payments) {
+    const backoffIndex = Math.min(attempt.reconciliationAttempts || 0, PAYMENT_RECONCILIATION_BACKOFF_MS.length - 1);
+    const nextReconciliationAt = new Date(now.getTime() + PAYMENT_RECONCILIATION_BACKOFF_MS[backoffIndex]);
+    const claimed = await PaymentAttempt.updateOne(
+      { _id: attempt._id, ...dueFilter },
+      { $inc: { reconciliationAttempts: 1 }, $set: { nextReconciliationAt } }
+    );
+    if (claimed.modifiedCount !== 1) continue;
     try {
       const response = await paystack().get(`/transaction/verify/${encodeURIComponent(attempt.reference)}`);
       await markAttemptPaid(attempt.reference, response.data?.data || {});

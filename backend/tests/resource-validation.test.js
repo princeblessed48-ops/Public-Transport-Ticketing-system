@@ -62,7 +62,7 @@ describe('Resource ID validation', () => {
   });
 
   test('ticket scanning has a separate authenticated staff-user limit', async () => {
-    const responses = await Promise.all(Array.from({ length: 31 }, () => request(app)
+    const responses = await Promise.all(Array.from({ length: 301 }, () => request(app)
       .post('/api/tickets/validate')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ code: 'TKT-UNKNOWN' })));
@@ -70,7 +70,7 @@ describe('Resource ID validation', () => {
     expect(responses.filter((response) => response.statusCode === 429)).toHaveLength(1);
     expect(responses.find((response) => response.statusCode === 429).body)
       .toEqual({ success: false, message: 'Too many ticket scans; try again later', data: null });
-  }, 20000);
+  }, 120000);
 
   test('admin ticket status rejects unsupported status before database access', async () => {
     const response = await request(app)
