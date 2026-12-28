@@ -1,18 +1,19 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TripDetails } from "./PassengerPages";
 import { expandVehicleLayout } from "../../utils/vehicleLayouts";
 
-const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn() }));
+const { apiGet, apiPost, authState } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), authState: { user: null } }));
 vi.mock("../../services/api", () => ({
   default: {
     get: apiGet,
-    post: vi.fn(),
+    post: apiPost,
   },
-  apiError: () => "Request failed",
+  apiError: (error) => error.response?.data?.message || "Request failed",
   unwrap: (response) => response.data,
 }));
+vi.mock("../../context/AuthContext", () => ({ useAuth: () => authState }));
 
 const makeTripResponse = (occupiedSeats = []) => ({
   data: {
@@ -46,6 +47,8 @@ describe("TripDetails", () => {
 
   beforeEach(() => {
     apiGet.mockReset();
+    apiPost.mockReset();
+    authState.user = null;
   });
 
   it("shows the labelled 4x4 layout with driver seats and no seat 8", async () => {
@@ -112,5 +115,29 @@ describe("TripDetails", () => {
     expect(screen.getByRole("button", { name: "Seat 1, aisle, available" })).toBeInTheDocument();
     expect(screen.getByLabelText("Driver seat, unavailable")).toBeInTheDocument();
     expect(screen.getByText("DOOR →")).toBeInTheDocument();
+  });
+
+  it("lets signed-in unverified users resend their verification email", async () => {
+    apiGet.mockResolvedValue(makeTripResponse());
+    apiPost.mockResolvedValue({ data: { success: true, message: "Verification email sent", data: null } });
+    authState.user = { emailVerified: false };
+    renderTripDetails();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Resend verification email" }));
+
+    expect(apiPost).toHaveBeenCalledWith("/api/auth/verify-email/resend");
+    expect(await screen.findByText("Verification email sent")).toBeInTheDocument();
+  });
+
+  it("shows the resend action when booking is blocked by email verification", async () => {
+    apiGet.mockResolvedValue(makeTripResponse());
+    apiPost.mockRejectedValueOnce({ response: { status: 403, data: { message: "Verify your email address before booking" } } });
+    renderTripDetails();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Seat 3-4,/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to secure payment" }));
+
+    expect(await screen.findByText("Verify your email address before booking")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeInTheDocument();
   });
 });
