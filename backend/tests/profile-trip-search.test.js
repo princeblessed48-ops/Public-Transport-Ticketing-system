@@ -77,6 +77,21 @@ describe('Profile and trip search', () => {
     expect(resentUser.emailVerificationToken).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  test('email verification resends are limited per signed-in user', async () => {
+    user.emailVerifiedAt = null;
+    await user.save();
+    let response;
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      response = await request(app)
+        .post('/api/auth/verify-email/resend')
+        .set('Authorization', `Bearer ${token}`);
+    }
+
+    expect(response.status).toBe(429);
+    expect(response.body).toEqual({ success: false, message: 'Too many verification emails; try again later', data: null });
+  });
+
   test('new registration stores hashed verification token and verification unlocks booking', async () => {
     const registered = await request(app).post('/api/auth/register').send({
       name: 'New Passenger',

@@ -316,6 +316,7 @@ function TripCard({ trip }) {
 
 export function TripDetails() {
   const { id } = useParams();
+  const { user } = useAuth() || {};
   const [trip, setTrip] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [selectedSeats, setSelectedSeats] = useState([]);
@@ -326,6 +327,8 @@ export function TripDetails() {
     error: "",
     success: "",
   });
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [resendState, setResendState] = useState({ loading: false, message: "", error: "" });
   useEffect(() => {
     const controller = new AbortController();
     setTrip(null);
@@ -377,7 +380,17 @@ export function TripDetails() {
       }
       window.location.assign(payment.data.authorizationUrl);
     } catch (error) {
+      setVerificationRequired(error.response?.status === 403 && error.response?.data?.message === "Verify your email address before booking");
       setState((current) => ({ ...current, booking: false, error: apiError(error) }));
+    }
+  };
+  const resendVerificationEmail = async () => {
+    setResendState({ loading: true, message: "", error: "" });
+    try {
+      const response = unwrap(await api.post("/api/auth/verify-email/resend"));
+      setResendState({ loading: false, message: response.message, error: "" });
+    } catch (error) {
+      setResendState({ loading: false, message: "", error: apiError(error) });
     }
   };
   if (state.loading)
@@ -415,6 +428,12 @@ export function TripDetails() {
         </div>
         <Notice type="success">{state.success}</Notice>
         <Notice>{state.error}</Notice>
+        {(verificationRequired || user?.emailVerified === false) && <>
+          <Notice type={resendState.error ? "error" : "info"}>{resendState.error || resendState.message || "Verify your email address to complete bookings."}</Notice>
+          <button type="button" className="button button-quiet wide" disabled={resendState.loading} onClick={resendVerificationEmail}>
+            {resendState.loading ? "Sending verification email..." : "Resend verification email"}
+          </button>
+        </>}
         <div className="detail-grid">
           <div>
             <small>DEPARTURE</small>

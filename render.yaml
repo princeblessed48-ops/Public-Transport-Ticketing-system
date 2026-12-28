@@ -46,8 +46,8 @@ services:
     buildCommand: npm install && npm run build
     staticPublishPath: ./dist
     envVars:
-      - key: NODE_ENV
-        value: production
+      - key: VITE_API_BASE_URL
+        sync: false
       - key: REQUIRE_LEGAL_DETAILS
         value: true
     routes:

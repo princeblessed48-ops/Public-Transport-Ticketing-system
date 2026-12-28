@@ -78,6 +78,26 @@ beforeEach(async () => {
 });
 
 describe('Paystack ticket lifecycle', () => {
+  test('trip pre-validation derives capacity and rejects invalid arrival times', async () => {
+    const departureTime = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    const validTrip = new Trip({
+      route: route._id,
+      departureTime,
+      arrivalTime: new Date(departureTime.getTime() + 60 * 60 * 1000),
+      availableSeats: 6
+    });
+    await validTrip.validate();
+    expect(validTrip.totalSeats).toBe(6);
+
+    const invalidTrip = new Trip({
+      route: route._id,
+      departureTime,
+      arrivalTime: new Date(departureTime.getTime() - 60 * 1000),
+      availableSeats: 6
+    });
+    await expect(invalidTrip.validate()).rejects.toHaveProperty('errors.arrivalTime');
+  });
+
   test('automatically completes only scheduled trips after their arrival time', async () => {
     const arrived = await Trip.create({
       route: route._id,
@@ -395,6 +415,48 @@ describe('Paystack ticket lifecycle', () => {
     expect(provider.post).toHaveBeenCalledTimes(2);
   });
 
+  test('payment reconciliation backs off after each verification attempt', async () => {
+    const reference = 'RLY-RECONCILE-BACKOFF';
+    await PaymentAttempt.create({
+      reference,
+      bookingId: 'reconcile-backoff-booking',
+      user: passenger._id,
+      ticketIds: [],
+      amountKobo: 1000,
+      nextReconciliationAt: new Date(Date.now() - 1000)
+    });
+    provider.get.mockResolvedValue({ data: { data: { reference, status: 'pending', amount: 1000, currency: 'NGN' } } });
+
+    await PaymentService.reconcilePendingPaymentsAndRefunds();
+    const attempt = await PaymentAttempt.findOne({ reference });
+    await PaymentService.reconcilePendingPaymentsAndRefunds();
+
+    expect(attempt.reconciliationAttempts).toBe(1);
+    expect(attempt.nextReconciliationAt.getTime()).toBeGreaterThan(Date.now());
+    expect(provider.get).toHaveBeenCalledTimes(1);
+  });
+
+  test('old attempts stop polling but still accept a late successful webhook', async () => {
+    const booking = await book();
+    provider.post.mockResolvedValueOnce({ data: { status: true, data: { authorization_url: 'https://checkout.paystack.test/session' } } })
+      .mockResolvedValueOnce({ data: { status: true, data: { id: 'late-refund-id', reference: 'RLY-LATE-REFUND' } } });
+    const initialized = await PaymentService.initializePayment({ userId: passenger._id, bookingId: booking.body.data.bookingId });
+    const attempt = await PaymentAttempt.findOne({ reference: initialized.reference });
+    const oldDate = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    await PaymentAttempt.collection.updateOne({ _id: attempt._id }, { $set: { createdAt: oldDate, nextReconciliationAt: oldDate } });
+    await Ticket.updateMany({ bookingId: booking.body.data.bookingId }, { $set: { status: 'expired', reservedUntil: oldDate } });
+
+    await PaymentService.reconcilePendingPaymentsAndRefunds();
+    expect(provider.get).not.toHaveBeenCalled();
+
+    expect(await PaymentService.processWebhookEvent({
+      event: 'charge.success',
+      data: { reference: initialized.reference, status: 'success', amount: attempt.amountKobo, currency: 'NGN' }
+    })).toBe(true);
+    expect((await PaymentAttempt.findOne({ reference: initialized.reference })).status).toBe('paid');
+    expect((await Ticket.findOne({ bookingId: booking.body.data.bookingId })).paymentStatus).toBe('refund_pending');
+  });
+
   test('signed QR contains only ticket id and reference and paid ticket validates exactly once', async () => {
     await Trip.updateOne({ _id: trip._id }, {
       departureTime: new Date(Date.now() + 10 * 60 * 1000),
@@ -504,6 +566,11 @@ describe('Paystack ticket lifecycle', () => {
     expect(response.body.success).toBe(false);
   });
 
+  test('ticket scanning authenticates before applying its staff-user limit', async () => {
+    const unauthenticated = await request(app).post('/api/tickets/validate').send({ code: 'TKT-UNKNOWN' });
+    expect(unauthenticated.status).toBe(401);
+  });
+
   test('refund succeeds to refunded and provider failure is recorded', async () => {
     const booking = await book(2);
     provider.post.mockResolvedValue({ data: { status: true, data: { authorization_url: 'https://checkout.paystack.test/session' } } });
@@ -512,12 +579,15 @@ describe('Paystack ticket lifecycle', () => {
     expect((await PaymentService.markAttemptPaid(init.reference, { reference: init.reference, status: 'success', amount: attempt.amountKobo, currency: 'NGN' })).accepted).toBe(true);
     const [paidTicket, failedTicket] = await Ticket.find({ bookingId: booking.body.data.bookingId });
     await Ticket.updateMany({ bookingId: booking.body.data.bookingId }, { status: 'cancelled' });
+    provider.post.mockClear();
     provider.post.mockResolvedValueOnce({ data: { status: true } }).mockRejectedValueOnce(new Error('provider unavailable'));
 
     await PaymentService.refundTickets([paidTicket, failedTicket]);
 
     expect((await Ticket.findById(paidTicket._id)).paymentStatus).toBe('refund_pending');
     expect((await Ticket.findById(failedTicket._id)).paymentStatus).toBe('refund_failed');
+    expect(provider.post.mock.calls[0][1].reference).toMatch(/^RLY-[a-f0-9]{32}$/);
+    expect((await Ticket.findById(paidTicket._id)).refundReference).toBe(provider.post.mock.calls[0][1].reference);
   });
 
   test('refund processed and failed webhooks close pending refunds idempotently', async () => {
@@ -529,17 +599,53 @@ describe('Paystack ticket lifecycle', () => {
       amount: route.fare,
       status: 'cancelled',
       paymentStatus: 'refund_pending',
+      refundReference: 'refund-123',
       refundProviderId: 'refund-123'
     });
 
-    expect(await PaymentService.processWebhookEvent({ event: 'refund.processed', data: { refund_id: 'refund-123' } })).toBe(true);
+    const payload = { refund_reference: 'refund-123', transaction_reference: 'RLY-PAYMENT-REFERENCE', amount: route.fare * 100, currency: 'NGN' };
+    expect(await PaymentService.processWebhookEvent({ event: 'refund.processed', data: payload })).toBe(true);
     expect((await Ticket.findById(ticket._id)).paymentStatus).toBe('refunded');
     expect((await Ticket.findById(ticket._id)).refundedAt).toBeTruthy();
-    expect(await PaymentService.processWebhookEvent({ event: 'refund.processed', data: { refund_id: 'refund-123' } })).toBe(false);
+    expect(await PaymentService.processWebhookEvent({ event: 'refund.processed', data: payload })).toBe(false);
 
     await Ticket.updateOne({ _id: ticket._id }, { $set: { paymentStatus: 'refund_pending', refundedAt: undefined } });
-    expect(await PaymentService.processWebhookEvent({ event: 'refund.failed', data: { refund_id: 'refund-123' } })).toBe(true);
+    expect(await PaymentService.processWebhookEvent({ event: 'refund.failed', data: payload })).toBe(true);
     expect((await Ticket.findById(ticket._id)).paymentStatus).toBe('refund_failed');
+  });
+
+  test('one refund webhook updates only the ticket with its Paystack refund reference', async () => {
+    const tickets = await Ticket.create([
+      { user: passenger._id, trip: trip._id, bookingId: 'partial-refund-booking', ticketReference: 'TKT-PARTIALREF01', amount: route.fare, status: 'cancelled', paymentStatus: 'refund_pending', refundReference: 'refund-first' },
+      { user: passenger._id, trip: trip._id, bookingId: 'partial-refund-booking', ticketReference: 'TKT-PARTIALREF02', amount: route.fare, status: 'cancelled', paymentStatus: 'refund_pending', refundReference: 'refund-second' }
+    ]);
+
+    expect(await PaymentService.processWebhookEvent({
+      event: 'refund.processed',
+      data: { refund_reference: 'refund-first', transaction_reference: 'RLY-BOOKING-PAYMENT', amount: route.fare * 100, currency: 'NGN' }
+    })).toBe(true);
+    expect((await Ticket.findById(tickets[0]._id)).paymentStatus).toBe('refunded');
+    expect((await Ticket.findById(tickets[1]._id)).paymentStatus).toBe('refund_pending');
+  });
+
+  test('ambiguous transaction-reference refund events do not change multiple tickets', async () => {
+    const tickets = await Ticket.create([
+      { user: passenger._id, trip: trip._id, bookingId: 'ambiguous-refund-booking', ticketReference: 'TKT-AMBIGREF001', amount: route.fare, status: 'cancelled', paymentStatus: 'refund_pending' },
+      { user: passenger._id, trip: trip._id, bookingId: 'ambiguous-refund-booking', ticketReference: 'TKT-AMBIGREF002', amount: route.fare, status: 'cancelled', paymentStatus: 'refund_pending' }
+    ]);
+    await PaymentAttempt.create({
+      reference: 'RLY-AMBIGUOUS-PAYMENT',
+      bookingId: 'ambiguous-refund-booking',
+      user: passenger._id,
+      ticketIds: tickets.map((ticket) => ticket._id),
+      amountKobo: route.fare * tickets.length * 100
+    });
+
+    expect(await PaymentService.processWebhookEvent({
+      event: 'refund.processed',
+      data: { transaction_reference: 'RLY-AMBIGUOUS-PAYMENT', amount: route.fare * 100, currency: 'NGN' }
+    })).toBe(false);
+    expect(await Ticket.countDocuments({ _id: { $in: tickets.map((ticket) => ticket._id) }, paymentStatus: 'refund_pending' })).toBe(2);
   });
 
   test('pending refund reconciliation uses the provider status', async () => {

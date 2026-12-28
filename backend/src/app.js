@@ -35,6 +35,7 @@ app.use(mongoSanitize());
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,
+  skip: (req) => req.path === '/tickets/validate',
   keyGenerator: (req) => ipKeyGenerator(req.ip),
   standardHeaders: true,
   legacyHeaders: false,
