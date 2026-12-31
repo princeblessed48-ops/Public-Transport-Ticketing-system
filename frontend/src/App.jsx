@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, Link, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
+import { BackToTop, FloatingContact, PageScrollProgress } from "./components/layout/PageUtilities";
 import { ProtectedRoute, AdminRoute, BoardingStaffRoute } from "./components/common/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import ErrorBoundary from "./components/common/ErrorBoundary";
@@ -41,8 +42,10 @@ export default function App() {
       <AuthProvider>
         <ErrorBoundary>
           <div className="app-shell">
+          <a className="skip-link" href="#main-content">Skip to content</a>
           <Navbar />
-          <div className="app-main">
+          <PageScrollProgress />
+          <div id="main-content" className="app-main" tabIndex="-1">
             <PageTitleSync />
             <ApiWarmupNotice />
             <Routes>
@@ -82,6 +85,8 @@ export default function App() {
             <TermsAcceptanceGate />
           </div>
           <Footer />
+          <BackToTop />
+          <FloatingContact />
           </div>
         </ErrorBoundary>
       </AuthProvider>
