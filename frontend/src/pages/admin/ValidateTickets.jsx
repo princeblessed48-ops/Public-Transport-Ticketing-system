@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
 import api, { apiError, unwrap } from "../../services/api";
 import Notice from "../../components/common/Notice";
-import { LoadingState } from "../../components/common/PageStates";
+import { InlineLoading, LoadingState } from "../../components/common/PageStates";
+import { FieldError, FormErrorSummary, validateForm } from "../../components/common/FormFeedback";
 
 const resultStyles = {
   valid: "validation-result valid",
@@ -20,6 +21,7 @@ export default function ValidateTickets() {
   const [state, setState] = useState({ checking: false, error: "", result: null, cameraError: "" });
   const [history, setHistory] = useState([]);
   const [cameraActive, setCameraActive] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const scannerRef = useRef(null);
   const scannerRunning = useRef(false);
 
@@ -46,6 +48,18 @@ export default function ValidateTickets() {
     }
     scannerRef.current?.clear();
     scannerRef.current = null;
+  };
+
+  const submitCode = (event) => {
+    event.preventDefault();
+    const errors = validateForm(event.currentTarget);
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState((current) => ({ ...current, error: "Enter a ticket reference or QR token before validating." }));
+      return;
+    }
+    setFieldErrors({});
+    validate();
   };
 
   const startScanner = async () => {
@@ -76,12 +90,14 @@ export default function ValidateTickets() {
       </div>
       <div className="validation-layout">
         <section className="validation-tools">
-          <form className="validation-form" onSubmit={(event) => { event.preventDefault(); validate(); }}>
+          <FormErrorSummary errors={fieldErrors} message={state.error} />
+          <form className="validation-form" noValidate onSubmit={submitCode}>
             <label className="field" htmlFor="ticket-code">
               <span>Ticket reference or QR token</span>
-              <input id="ticket-code" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="TKT-..." />
+              <input id="ticket-code" name="code" data-label="Ticket reference or QR token" aria-invalid={Boolean(fieldErrors.code)} aria-describedby={fieldErrors.code ? "ticket-code-error" : undefined} required autoComplete="off" value={code} onChange={(event) => { setCode(event.target.value); setFieldErrors((current) => ({ ...current, code: "" })); setState((current) => ({ ...current, error: "" })); }} placeholder="TKT-..." />
+              <FieldError id="ticket-code-error" error={fieldErrors.code} />
             </label>
-            <button type="submit" className="button button-primary" disabled={state.checking || !code.trim()}>{state.checking ? "Checking..." : "Validate ticket"}</button>
+            <button type="submit" className="button button-primary" disabled={state.checking || !code.trim()}>{state.checking ? <InlineLoading label="Checking ticket..." /> : "Validate ticket"}</button>
           </form>
           <div className="scanner-controls no-print">
             <button type="button" className="button button-quiet" onClick={startScanner} disabled={cameraActive}>Scan with camera</button>

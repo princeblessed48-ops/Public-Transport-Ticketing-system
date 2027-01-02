@@ -4,7 +4,8 @@ import api, { apiError, unwrap } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
 import StatusBadge from "../../components/common/StatusBadge";
-import { EmptyState, LoadingState } from "../../components/common/PageStates";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
+import { EmptyState, InlineLoading, LoadingState } from "../../components/common/PageStates";
 import { formatMoney } from "../../utils/money";
 import { expandVehicleLayout } from "../../utils/vehicleLayouts";
 
@@ -181,7 +182,7 @@ function TicketCard({ ticket, onCancel, onPay, paying = false }) {
         {ticket.status === "pending" && <ReservationCountdown until={ticket.reservedUntil} />}
         {ticket.status === "pending" && onPay && (
           <button type="button" className="button button-primary" disabled={paying} onClick={() => onPay(ticket)}>
-            {paying ? "Opening checkout..." : "Pay now"}
+            {paying ? <InlineLoading label="Opening checkout..." /> : "Pay now"}
           </button>
         )}
         {ticket.status === 'active' && ticket.paymentStatus === 'paid' && onCancel && (
@@ -535,7 +536,7 @@ export function TripDetails() {
           }
           onClick={() => startPayment()}
         >
-          {state.booking ? "Preparing secure checkout..." : "Continue to secure payment"}
+          {state.booking ? <InlineLoading label="Preparing secure checkout..." /> : "Continue to secure payment"}
         </button>
         {bookingId && !state.booking && <button type="button" className="button button-quiet wide" onClick={() => startPayment(bookingId)}>Resume payment</button>}
       </div>
@@ -549,6 +550,7 @@ export function Tickets() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [payingId, setPayingId] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
   const load = (currentPage = page, signal) =>
     api
       .get("/api/tickets/my-tickets", { params: { page: currentPage, limit: 20 }, signal })
@@ -568,14 +570,18 @@ export function Tickets() {
     load(page, controller.signal);
     return () => controller.abort();
   }, [page]);
-  const cancel = async (id) => {
-    if (!window.confirm("Cancel this ticket?")) return;
-    try {
-      await api.delete(`/api/tickets/${id}`);
-      load();
-    } catch (error) {
-      setState((current) => ({ ...current, error: apiError(error) }));
-    }
+  const cancel = (id) => {
+    setState((current) => ({ ...current, error: "" }));
+    setConfirmation({
+      title: "Cancel this ticket?",
+      description: "This marks the ticket cancelled and releases its seat. Any refund follows the current policy and Paystack processing.",
+      confirmLabel: "Cancel ticket",
+      action: async () => { await api.delete(`/api/tickets/${id}`); await load(); },
+    });
+  };
+  const runConfirmation = async () => {
+    try { await confirmation.action(); return true; }
+    catch (error) { setState((current) => ({ ...current, error: apiError(error) })); return false; }
   };
   const pay = async (ticket) => {
     setPayingId(ticket._id);
@@ -610,6 +616,7 @@ export function Tickets() {
         </EmptyState>
       )}
       {!state.loading && <Pagination page={page} pages={pages} onChange={setPage} />}
+      <ConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} description={confirmation?.description} confirmLabel={confirmation?.confirmLabel} error={confirmation ? state.error : ""} onCancel={() => setConfirmation(null)} onConfirm={runConfirmation} />
     </main>
   );
 }

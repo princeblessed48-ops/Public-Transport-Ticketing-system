@@ -21,6 +21,9 @@ afterEach(() => {
   cleanup();
   authState.user = null;
   authState.isAuthenticated = false;
+  localStorage.removeItem("routely-theme");
+  delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("color-scheme");
 });
 
 describe("mobile navigation", () => {
@@ -48,5 +51,14 @@ describe("mobile navigation", () => {
     expect(screen.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(screen.getByRole("button", { name: "Open navigation menu" }));
     expect(screen.getByRole("link", { name: "Validate tickets" })).toBeInTheDocument();
+  });
+
+  it("persists the selected theme and applies its color scheme", () => {
+    renderNavbar();
+    fireEvent.change(screen.getByRole("combobox", { name: "Color theme" }), { target: { value: "dark" } });
+
+    expect(localStorage.getItem("routely-theme")).toBe("dark");
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(document.documentElement.style.colorScheme).toBe("dark");
   });
 });

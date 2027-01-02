@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TripDetails } from "./PassengerPages";
+import { Trips, TripDetails } from "./PassengerPages";
 import { expandVehicleLayout } from "../../utils/vehicleLayouts";
 
 const { apiGet, apiPost, authState } = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), authState: { user: null } }));
@@ -41,6 +41,46 @@ function renderTripDetails() {
     </MemoryRouter>,
   );
 }
+
+function renderTrips() {
+  return render(
+    <MemoryRouter initialEntries={["/trips"]}>
+      <Routes>
+        <Route path="/trips" element={<Trips />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("Trips search filters", () => {
+  afterEach(() => cleanup());
+
+  beforeEach(() => {
+    apiGet.mockReset();
+    apiGet.mockResolvedValue({
+      data: { success: true, message: "Trips retrieved", data: [], meta: { pages: 1 } },
+    });
+  });
+
+  it("searches by origin, destination, and travel date", async () => {
+    renderTrips();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Origin" }), { target: { value: "Lagos" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Destination" }), { target: { value: "Ibadan" } });
+    fireEvent.change(screen.getByLabelText("Travel day"), { target: { value: "2027-01-03" } });
+
+    await waitFor(() => {
+      expect(apiGet).toHaveBeenLastCalledWith("/api/trips", expect.objectContaining({
+        params: expect.objectContaining({
+          origin: "Lagos",
+          destination: "Ibadan",
+          date: "2027-01-03",
+          status: "scheduled",
+        }),
+      }));
+    });
+  });
+});
 
 describe("TripDetails", () => {
   afterEach(() => cleanup());

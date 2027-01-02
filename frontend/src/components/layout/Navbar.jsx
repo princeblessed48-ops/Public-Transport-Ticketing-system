@@ -2,17 +2,47 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
+const themeOptions = ["system", "light", "dark"];
+
+function readTheme() {
+  try {
+    const storedTheme = window.localStorage.getItem("routely-theme");
+    return themeOptions.includes(storedTheme) ? storedTheme : "system";
+  } catch {
+    return "system";
+  }
+}
+
 export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState(readTheme);
   const menuButtonRef = useRef(null);
   const closeMenu = () => setMenuOpen(false);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      const resolvedTheme = theme === "system" ? (mediaQuery?.matches ? "dark" : "light") : theme;
+      document.documentElement.dataset.theme = resolvedTheme;
+      document.documentElement.style.colorScheme = resolvedTheme;
+    };
+    applyTheme();
+    try {
+      window.localStorage.setItem("routely-theme", theme);
+    } catch {
+      // Theme selection still works for the current page when storage is unavailable.
+    }
+    if (theme !== "system" || !mediaQuery) return undefined;
+    mediaQuery.addEventListener?.("change", applyTheme);
+    return () => mediaQuery.removeEventListener?.("change", applyTheme);
+  }, [theme]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -56,6 +86,7 @@ export default function Navbar() {
         {!isAuthenticated ? (
           <>
             <NavLink to="/" onClick={closeMenu}>Home</NavLink>
+            <NavLink to="/faq" onClick={closeMenu}>FAQ</NavLink>
             <NavLink to="/login" onClick={closeMenu}>Log in</NavLink>
             <Link className="nav-cta" to="/register" onClick={closeMenu}>
               Create account
@@ -77,6 +108,7 @@ export default function Navbar() {
         ) : user.role === "conductor" ? (
           <>
             <NavLink to="/admin/validate-tickets" onClick={closeMenu}>Validate tickets</NavLink>
+            <NavLink to="/faq" onClick={closeMenu}>FAQ</NavLink>
             <button type="button" className="text-button" onClick={exit}>
               Sign out
             </button>
@@ -86,12 +118,21 @@ export default function Navbar() {
             <NavLink to="/dashboard" onClick={closeMenu}>Dashboard</NavLink>
             <NavLink to="/trips" onClick={closeMenu}>Find a trip</NavLink>
             <NavLink to="/tickets" onClick={closeMenu}>My tickets</NavLink>
+            <NavLink to="/faq" onClick={closeMenu}>FAQ</NavLink>
             <NavLink to="/profile" onClick={closeMenu}>Profile</NavLink>
             <button type="button" className="text-button" onClick={exit}>
               Sign out
             </button>
           </>
         )}
+        <label className="theme-control">
+          <span>Theme</span>
+          <select aria-label="Color theme" value={theme} onChange={(event) => setTheme(event.target.value)}>
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
       </nav>
     </header>
   );
