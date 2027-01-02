@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import api, { apiError, unwrap } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
-import { LoadingState } from "../../components/common/PageStates";
+import { InlineLoading, LoadingState } from "../../components/common/PageStates";
+import PasswordField from "../../components/common/PasswordField";
+import { FieldError, FormErrorSummary, validateForm } from "../../components/common/FormFeedback";
 
 function AuthFrame({ eyebrow, title, children, footer }) {
   return (
@@ -21,11 +23,13 @@ function AuthFrame({ eyebrow, title, children, footer }) {
     </main>
   );
 }
-function Field({ label, ...props }) {
+function Field({ label, name, error, ...props }) {
+  const id = `auth-${name}`;
   return (
     <label className="field">
       <span>{label}</span>
-      <input {...props} />
+      <input id={id} name={name} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} {...props} />
+      <FieldError id={`${id}-error`} error={error} />
     </label>
   );
 }
@@ -54,9 +58,16 @@ export function Login() {
   const location = useLocation();
   const [form, setForm] = useState({ email: "", password: "" });
   const [state, setState] = useState({ loading: false, error: "" });
-  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const submit = async (event) => {
     event.preventDefault();
+    const errors = validateForm(event.currentTarget);
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState({ loading: false, error: "Please correct the highlighted fields." });
+      return;
+    }
+    setFieldErrors({});
     setState({ loading: true, error: "" });
     try {
       const data = unwrap(await api.post("/api/auth/login", form));
@@ -75,37 +86,20 @@ export function Login() {
   };
   return (
     <AuthFrame eyebrow="WELCOME BACK" title="Log in to your routes">
-      <Notice>{state.error}</Notice>
-      <form onSubmit={submit} className="form-stack">
+      <FormErrorSummary errors={fieldErrors} message={state.error} />
+      <form noValidate onSubmit={submit} className="form-stack">
         <Field
           label="Email"
+          name="email"
+          error={fieldErrors.email}
           type="email"
           required
           value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          onChange={(e) => { setForm((current) => ({ ...current, email: e.target.value })); setFieldErrors((current) => ({ ...current, email: "" })); setState((current) => ({ ...current, error: "" })); }}
         />
-        <label className="field">
-          <span>Password</span>
-          <div className="password-input">
-            <input
-              type={showPassword ? "text" : "password"}
-              required
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
-            <button
-              type="button"
-              className="password-visibility-toggle"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              onClick={() => setShowPassword((visible) => !visible)}
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
-          </div>
-        </label>
+        <PasswordField label="Password" name="password" error={fieldErrors.password} required value={form.password} onChange={(e) => { setForm((current) => ({ ...current, password: e.target.value })); setFieldErrors((current) => ({ ...current, password: "" })); setState((current) => ({ ...current, error: "" })); }} />
         <button type="submit" className="button button-primary" disabled={state.loading}>
-          {state.loading ? "Logging in..." : "Log in"}
+          {state.loading ? <InlineLoading label="Logging in..." /> : "Log in"}
         </button>
       </form>
       <Link className="form-link" to="/forgot-password">
@@ -128,18 +122,21 @@ export function Register() {
     error: "",
     success: "",
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const submit = async (event) => {
     event.preventDefault();
+    const extraErrors = {};
     if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password))
-      return setState((current) => ({
-        ...current,
-        error: "Password must be at least 8 characters and include a letter and a number.",
-      }));
+      extraErrors.password = "Use at least 8 characters, including a letter and a number.";
     if (form.password !== form.confirmPassword)
-      return setState((current) => ({
-        ...current,
-        error: "Passwords do not match.",
-      }));
+      extraErrors.confirmPassword = "Passwords do not match.";
+    const errors = validateForm(event.currentTarget, extraErrors);
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState((current) => ({ ...current, loading: false, error: "Please correct the highlighted fields.", success: "" }));
+      return;
+    }
+    setFieldErrors({});
     setState({ loading: true, error: "", success: "" });
     try {
       const data = unwrap(await api.post("/api/auth/register", form));
@@ -156,57 +153,31 @@ export function Register() {
   return (
     <AuthFrame eyebrow="JOIN ROUTELY" title="Your next trip is closer">
       <Notice type="success">{state.success}</Notice>
-      <Notice>{state.error}</Notice>
-      <form onSubmit={submit} className="form-stack">
+      <FormErrorSummary errors={fieldErrors} message={state.error} />
+      <form noValidate onSubmit={submit} className="form-stack">
         <Field
           label="Full name"
+          name="name"
+          error={fieldErrors.name}
           required
           value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          onChange={(e) => { setForm((current) => ({ ...current, name: e.target.value })); setFieldErrors((current) => ({ ...current, name: "" })); setState((current) => ({ ...current, error: "" })); }}
         />
         <Field
           label="Email"
+          name="email"
+          error={fieldErrors.email}
           type="email"
           required
           value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          onChange={(e) => { setForm((current) => ({ ...current, email: e.target.value })); setFieldErrors((current) => ({ ...current, email: "" })); setState((current) => ({ ...current, error: "" })); }}
         />
-        <label className="field">
-          <span>Password</span>
-          <div className="password-input">
-            <input
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              minLength="8"
-              pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
-              required
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
-            <button type="button" className="password-visibility-toggle" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
-              {showPassword ? "Hide" : "Show"}
-            </button>
-          </div>
-        </label>
-        <label className="field">
-          <span>Confirm password</span>
-          <div className="password-input">
-            <input
-              type={showConfirmPassword ? "text" : "password"}
-              autoComplete="new-password"
-              required
-              value={form.confirmPassword}
-              onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-            />
-            <button type="button" className="password-visibility-toggle" aria-label={showConfirmPassword ? "Hide confirmed password" : "Show confirmed password"} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword((visible) => !visible)}>
-              {showConfirmPassword ? "Hide" : "Show"}
-            </button>
-          </div>
-        </label>
+        <PasswordField label="Password" name="password" error={fieldErrors.password} autoComplete="new-password" minLength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}" data-error-message="Use at least 8 characters, including a letter and a number." required value={form.password} onChange={(e) => { setForm((current) => ({ ...current, password: e.target.value })); setFieldErrors((current) => ({ ...current, password: "" })); setState((current) => ({ ...current, error: "" })); }} />
+        <PasswordField label="Confirm password" visibilityLabel="confirmed password" name="confirmPassword" error={fieldErrors.confirmPassword} autoComplete="new-password" required value={form.confirmPassword} onChange={(e) => { setForm((current) => ({ ...current, confirmPassword: e.target.value })); setFieldErrors((current) => ({ ...current, confirmPassword: "" })); setState((current) => ({ ...current, error: "" })); }} />
         <p className="field-hint">Use at least 8 characters, including a letter and a number.</p>
-        <label className="consent-field"><input type="checkbox" required checked={form.termsAccepted} onChange={(event) => setForm({ ...form, termsAccepted: event.target.checked })} /><span>I agree to the <Link to="/terms">Terms of Service</Link> and <Link to="/privacy">Privacy Policy</Link>.</span></label>
+        <label className="consent-field"><input type="checkbox" name="termsAccepted" data-label="Terms acceptance" aria-invalid={Boolean(fieldErrors.termsAccepted)} aria-describedby={fieldErrors.termsAccepted ? "termsAccepted-error" : undefined} required checked={form.termsAccepted} onChange={(event) => { setForm((current) => ({ ...current, termsAccepted: event.target.checked })); setFieldErrors((current) => ({ ...current, termsAccepted: "" })); setState((current) => ({ ...current, error: "" })); }} /><span>I agree to the <Link to="/terms">Terms of Service</Link> and <Link to="/privacy">Privacy Policy</Link>.</span><FieldError id="termsAccepted-error" error={fieldErrors.termsAccepted} /></label>
         <button type="submit" className="button button-primary" disabled={state.loading}>
-          {state.loading ? "Creating account..." : "Create account"}
+          {state.loading ? <InlineLoading label="Creating account..." /> : "Create account"}
         </button>
       </form>
       <p className="auth-foot">
@@ -223,8 +194,16 @@ export function ForgotPassword() {
     message: "",
     error: "",
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const submit = async (event) => {
     event.preventDefault();
+    const errors = validateForm(event.currentTarget);
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState((current) => ({ ...current, loading: false, error: "Please correct the highlighted fields.", message: "" }));
+      return;
+    }
+    setFieldErrors({});
     setState({ loading: true, message: "", error: "" });
     try {
       const data = unwrap(
@@ -238,17 +217,19 @@ export function ForgotPassword() {
   return (
     <AuthFrame eyebrow="ACCOUNT RECOVERY" title="Find your way back">
       <Notice type="success">{state.message}</Notice>
-      <Notice>{state.error}</Notice>
-      <form onSubmit={submit} className="form-stack">
+      <FormErrorSummary errors={fieldErrors} message={state.error} />
+      <form noValidate onSubmit={submit} className="form-stack">
         <Field
           label="Email address"
+          name="email"
+          error={fieldErrors.email}
           type="email"
           required
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => { setEmail(e.target.value); setFieldErrors((current) => ({ ...current, email: "" })); setState((current) => ({ ...current, error: "" })); }}
         />
         <button type="submit" className="button button-primary" disabled={state.loading}>
-          {state.loading ? "Sending..." : "Send reset link"}
+          {state.loading ? <InlineLoading label="Sending..." /> : "Send reset link"}
         </button>
       </form>
       <p className="auth-foot">
@@ -267,15 +248,21 @@ export function ResetPassword() {
     message: "",
     error: "",
   });
+  const [fieldErrors, setFieldErrors] = useState({});
   const submit = async (event) => {
     event.preventDefault();
+    const extraErrors = {};
     if (form.newPassword.length < 8 || !/[A-Za-z]/.test(form.newPassword) || !/\d/.test(form.newPassword))
-      return setState((current) => ({
-        ...current,
-        error: "Password must be at least 8 characters and include a letter and a number.",
-      }));
+      extraErrors.newPassword = "Use at least 8 characters, including a letter and a number.";
     if (form.newPassword !== form.confirm)
-      return setState((current) => ({ ...current, error: "Passwords do not match." }));
+      extraErrors.confirm = "Passwords do not match.";
+    const errors = validateForm(event.currentTarget, extraErrors);
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState((current) => ({ ...current, loading: false, error: "Please correct the highlighted fields.", message: "" }));
+      return;
+    }
+    setFieldErrors({});
     setState({ loading: true, message: "", error: "" });
     try {
       const data = unwrap(
@@ -293,29 +280,13 @@ export function ResetPassword() {
   return (
     <AuthFrame eyebrow="NEW PASSWORD" title="Set a fresh password">
       <Notice type="success">{state.message}</Notice>
-      <Notice>{state.error}</Notice>
-      <form onSubmit={submit} className="form-stack">
-        <Field
-          label="New password"
-          type="password"
-          minLength="8"
-          pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
-          required
-          value={form.newPassword}
-          onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
-        />
+      <FormErrorSummary errors={fieldErrors} message={state.error} />
+      <form noValidate onSubmit={submit} className="form-stack">
+        <PasswordField label="New password" name="newPassword" error={fieldErrors.newPassword} autoComplete="new-password" minLength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}" data-error-message="Use at least 8 characters, including a letter and a number." required value={form.newPassword} onChange={(e) => { setForm((current) => ({ ...current, newPassword: e.target.value })); setFieldErrors((current) => ({ ...current, newPassword: "" })); setState((current) => ({ ...current, error: "" })); }} />
         <p className="field-hint">Use at least 8 characters, including a letter and a number.</p>
-        <Field
-          label="Confirm password"
-          type="password"
-          minLength="8"
-          pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
-          required
-          value={form.confirm}
-          onChange={(e) => setForm({ ...form, confirm: e.target.value })}
-        />
+        <PasswordField label="Confirm password" name="confirm" error={fieldErrors.confirm} autoComplete="new-password" minLength="8" required value={form.confirm} onChange={(e) => { setForm((current) => ({ ...current, confirm: e.target.value })); setFieldErrors((current) => ({ ...current, confirm: "" })); setState((current) => ({ ...current, error: "" })); }} />
         <button type="submit" className="button button-primary" disabled={state.loading}>
-          {state.loading ? "Resetting password..." : "Reset password"}
+          {state.loading ? <InlineLoading label="Resetting password..." /> : "Reset password"}
         </button>
       </form>
     </AuthFrame>

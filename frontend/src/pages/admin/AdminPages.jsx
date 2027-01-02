@@ -4,7 +4,9 @@ import api, { apiError, unwrap } from "../../services/api";
 import Notice from "../../components/common/Notice";
 import StatusBadge from "../../components/common/StatusBadge";
 import Sidebar from "../../components/layout/Sidebar";
-import { EmptyState, LoadingState } from "../../components/common/PageStates";
+import { EmptyState, InlineLoading, LoadingState } from "../../components/common/PageStates";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
+import { FieldError, FormErrorSummary, validateForm } from "../../components/common/FormFeedback";
 import { formatMoney } from "../../utils/money";
 import { expandVehicleLayout, vehicleTypeOptions } from "../../utils/vehicleLayouts";
 const money = (value) => formatMoney(value);
@@ -75,6 +77,8 @@ export function AdminRoutes() {
   const [routes, setRoutes] = useState([]);
   const [form, setForm] = useState(blankRoute);
   const [editing, setEditing] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [confirmation, setConfirmation] = useState(null);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [state, setState] = useState({ loading: true, saving: false, error: "", success: "" });
@@ -85,6 +89,13 @@ export function AdminRoutes() {
   useEffect(() => { load(); }, [page]);
   const submit = async (event) => {
     event.preventDefault();
+    const errors = validateForm(event.currentTarget);
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState((current) => ({ ...current, saving: false, error: "Please correct the highlighted fields.", success: "" }));
+      return;
+    }
+    setFieldErrors({});
     setState((current) => ({ ...current, saving: true, error: "", success: "" }));
     const body = { origin: form.origin, destination: form.destination, status: form.status, originCoordinates: { latitude: Number(form.originLatitude), longitude: Number(form.originLongitude) }, destinationCoordinates: { latitude: Number(form.destinationLatitude), longitude: Number(form.destinationLongitude) } };
     try {
@@ -93,18 +104,31 @@ export function AdminRoutes() {
       setForm(blankRoute); setEditing(null); load();
     } catch (error) { setState((current) => ({ ...current, saving: false, error: apiError(error) })); }
   };
-  const remove = async (id) => { if (!window.confirm("Delete this route?")) return; try { await api.delete(`/api/routes/${id}`); load(); } catch (error) { setState((current) => ({ ...current, error: apiError(error) })); } };
+  const remove = (route) => {
+    setState((current) => ({ ...current, error: "" }));
+    setConfirmation({
+      title: `Delete ${route.origin} → ${route.destination}?`,
+      description: "This permanently removes the route. Existing trips and tickets remain, but may no longer show route details.",
+      confirmLabel: "Delete route",
+      action: async () => { await api.delete(`/api/routes/${route._id}`); load(); },
+    });
+  };
+  const runConfirmation = async () => {
+    try { await confirmation.action(); return true; }
+    catch (error) { setState((current) => ({ ...current, error: apiError(error) })); return false; }
+  };
   const edit = (route) => { setEditing(route._id); setForm({ origin: route.origin, destination: route.destination, status: route.status, originLatitude: route.originCoordinates?.latitude ?? "", originLongitude: route.originCoordinates?.longitude ?? "", destinationLatitude: route.destinationCoordinates?.latitude ?? "", destinationLongitude: route.destinationCoordinates?.longitude ?? "" }); };
   return <AdminPageLayout eyebrow="NETWORK DESIGN" title="Routes"><Notice type="success">{state.success}</Notice><Notice>{state.error}</Notice><div className="admin-two-col">
-    <form className="admin-form" onSubmit={submit}><h2>{editing ? "Edit route" : "Create route"}</h2>
-      <label className="field"><span>Origin</span><input required value={form.origin} onChange={(event) => setForm((current) => ({ ...current, origin: event.target.value }))} /></label>
-      <label className="field"><span>Destination</span><input required value={form.destination} onChange={(event) => setForm((current) => ({ ...current, destination: event.target.value }))} /></label>
-      {[["Origin latitude", "originLatitude"], ["Origin longitude", "originLongitude"], ["Destination latitude", "destinationLatitude"], ["Destination longitude", "destinationLongitude"]].map(([label, key]) => <label className="field" key={key}><span>{label}</span><input type="number" step="any" required value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} /></label>)}
-      <button type="submit" className="button button-primary" disabled={state.saving}>{state.saving ? "Saving..." : editing ? "Update route" : "Calculate and create"}</button>
+    <form className="admin-form" noValidate onSubmit={submit}><h2>{editing ? "Edit route" : "Create route"}</h2>
+      <FormErrorSummary errors={fieldErrors} />
+      <label className="field"><span>Origin</span><input name="origin" aria-invalid={Boolean(fieldErrors.origin)} aria-describedby={fieldErrors.origin ? "route-origin-error" : undefined} required value={form.origin} onChange={(event) => { setForm((current) => ({ ...current, origin: event.target.value })); setFieldErrors((current) => ({ ...current, origin: "" })); setState((current) => ({ ...current, error: "" })); }} /><FieldError id="route-origin-error" error={fieldErrors.origin} /></label>
+      <label className="field"><span>Destination</span><input name="destination" aria-invalid={Boolean(fieldErrors.destination)} aria-describedby={fieldErrors.destination ? "route-destination-error" : undefined} required value={form.destination} onChange={(event) => { setForm((current) => ({ ...current, destination: event.target.value })); setFieldErrors((current) => ({ ...current, destination: "" })); setState((current) => ({ ...current, error: "" })); }} /><FieldError id="route-destination-error" error={fieldErrors.destination} /></label>
+      {[["Origin latitude", "originLatitude"], ["Origin longitude", "originLongitude"], ["Destination latitude", "destinationLatitude"], ["Destination longitude", "destinationLongitude"]].map(([label, key]) => <label className="field" key={key}><span>{label}</span><input name={key} data-label={label} aria-invalid={Boolean(fieldErrors[key])} aria-describedby={fieldErrors[key] ? `${key}-error` : undefined} type="number" step="any" required value={form[key]} onChange={(event) => { setForm((current) => ({ ...current, [key]: event.target.value })); setFieldErrors((current) => ({ ...current, [key]: "" })); setState((current) => ({ ...current, error: "" })); }} /><FieldError id={`${key}-error`} error={fieldErrors[key]} /></label>)}
+      <button type="submit" className="button button-primary" disabled={state.saving}>{state.saving ? <InlineLoading label="Saving route..." /> : editing ? "Update route" : "Calculate and create"}</button>
       {editing && <button type="button" className="button button-quiet" onClick={() => { setEditing(null); setForm(blankRoute); }}>Cancel edit</button>}
     </form>
-    <div className="admin-list">{state.loading ? <LoadingState label="Loading routes..." /> : routes.length ? routes.map((route) => <article className="admin-row" key={route._id}><div><strong>{route.origin} → {route.destination}</strong><span>{route.distanceKm ? `${route.distanceKm} km · ` : ""}{money(route.fare)}</span></div><div className="row-actions"><StatusBadge value={route.status} /><button type="button" onClick={() => edit(route)}>Edit</button><button type="button" onClick={() => remove(route._id)}>Delete</button></div></article>) : <EmptyState title="No routes yet">Create a route to get started.</EmptyState>}<Pagination page={page} pages={pages} onChange={setPage} /></div>
-  </div></AdminPageLayout>;
+    <div className="admin-list">{state.loading ? <LoadingState label="Loading routes..." /> : routes.length ? routes.map((route) => <article className="admin-row" key={route._id}><div><strong>{route.origin} → {route.destination}</strong><span>{route.distanceKm ? `${route.distanceKm} km · ` : ""}{money(route.fare)}</span></div><div className="row-actions"><StatusBadge value={route.status} /><button type="button" onClick={() => edit(route)}>Edit</button><button type="button" onClick={() => remove(route)}>Delete</button></div></article>) : <EmptyState title="No routes yet">Create a route to get started.</EmptyState>}<Pagination page={page} pages={pages} onChange={setPage} /></div>
+  </div><ConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} description={confirmation?.description} confirmLabel={confirmation?.confirmLabel} error={confirmation ? state.error : ""} onCancel={() => setConfirmation(null)} onConfirm={runConfirmation} /></AdminPageLayout>;
 }
 
 const blankTrip = { route: "", departureTime: "", arrivalTime: "", availableSeats: "", vehicleType: "", seatRows: "", seatColumns: "", status: "scheduled" };
@@ -112,6 +136,8 @@ const blankTrip = { route: "", departureTime: "", arrivalTime: "", availableSeat
 export function AdminTrips() {
   const [routes, setRoutes] = useState([]); const [trips, setTrips] = useState([]); const [form, setForm] = useState(blankTrip); const [editing, setEditing] = useState(null); const [page, setPage] = useState(1); const [pages, setPages] = useState(1);
   const [state, setState] = useState({ loading: true, saving: false, error: "", success: "" });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [confirmation, setConfirmation] = useState(null);
   const load = (currentPage = page) => Promise.all([api.get("/api/routes", { params: { limit: 100 } }), api.get("/api/trips", { params: { page: currentPage, limit: 20 } })])
     .then(([routeResponse, tripResponse]) => { setRoutes(unwrap(routeResponse).data || []); const result = unwrap(tripResponse); setTrips(result.data || []); setPages(result.meta?.pages || 1); })
     .catch((error) => setState((current) => ({ ...current, error: apiError(error) })))
@@ -119,35 +145,77 @@ export function AdminTrips() {
   useEffect(() => { load(); }, [page]);
   const submit = async (event) => {
     event.preventDefault();
-    setState((current) => ({ ...current, saving: true, error: "", success: "" }));
-    try {
-      const selectedVehicle = form.vehicleType && form.vehicleType !== "legacy"
-        ? expandVehicleLayout(form.vehicleType)
-        : null;
-      const body = {
-        route: form.route,
-        departureTime: form.departureTime,
-        arrivalTime: form.arrivalTime,
-        status: form.status,
-        availableSeats: selectedVehicle?.passengerCapacity ?? Number(form.availableSeats),
-        vehicleType: form.vehicleType === "legacy" ? undefined : form.vehicleType || null,
-        ...(form.vehicleType === "legacy"
-          ? { seatLayout: { rows: Number(form.seatRows), columns: Number(form.seatColumns) } }
-          : {})
-      };
-      const response = editing
-        ? await api.put(`/api/trips/${editing}`, body)
-        : await api.post("/api/trips", body);
-      setState((current) => ({ ...current, saving: false, success: unwrap(response).message }));
-      setForm(blankTrip);
-      setEditing(null);
-      load();
-    } catch (error) {
-      setState((current) => ({ ...current, saving: false, error: apiError(error) }));
+    const errors = validateForm(event.currentTarget);
+    if (form.departureTime && form.arrivalTime && new Date(form.arrivalTime) <= new Date(form.departureTime)) errors.arrivalTime = "Arrival must be after departure.";
+    if (Object.keys(errors).length) {
+      setFieldErrors(errors);
+      setState((current) => ({ ...current, saving: false, error: "Please correct the highlighted fields.", success: "" }));
+      return;
     }
+    setFieldErrors({});
+    const selectedVehicle = form.vehicleType && form.vehicleType !== "legacy"
+      ? expandVehicleLayout(form.vehicleType)
+      : null;
+    const body = {
+      route: form.route,
+      departureTime: form.departureTime,
+      arrivalTime: form.arrivalTime,
+      status: form.status,
+      availableSeats: selectedVehicle?.passengerCapacity ?? Number(form.availableSeats),
+      vehicleType: form.vehicleType === "legacy" ? undefined : form.vehicleType || null,
+      ...(form.vehicleType === "legacy"
+        ? { seatLayout: { rows: Number(form.seatRows), columns: Number(form.seatColumns) } }
+        : {})
+    };
+    const saveTrip = async () => {
+      setState((current) => ({ ...current, saving: true, error: "", success: "" }));
+      try {
+        const response = editing
+          ? await api.put(`/api/trips/${editing}`, body)
+          : await api.post("/api/trips", body);
+        setState((current) => ({ ...current, saving: false, success: unwrap(response).message }));
+        setForm(blankTrip);
+        setEditing(null);
+        load();
+        return true;
+      } catch (error) {
+        setState((current) => ({ ...current, saving: false, error: apiError(error) }));
+        return false;
+      }
+    };
+    if (editing && form.status === "cancelled") {
+      setConfirmation({
+        title: "Cancel this trip?",
+        description: "Active tickets will be cancelled and paid tickets will have refunds initiated. Seats will not be restored.",
+        confirmLabel: "Cancel trip",
+        action: saveTrip,
+      });
+      return;
+    }
+    await saveTrip();
   };
-  const cancel = async (trip) => { if (!window.confirm("Cancel this trip? Active tickets will be cancelled and paid tickets will have refunds initiated. Seats will not be restored.")) return; try { const response = await api.put(`/api/trips/${trip._id}`, { status: "cancelled" }); setState((current) => ({ ...current, success: unwrap(response).message })); load(); } catch (error) { setState((current) => ({ ...current, error: apiError(error) })); } };
-  const remove = async (id) => { if (!window.confirm("Delete this trip?")) return; try { await api.delete(`/api/trips/${id}`); load(); } catch (error) { setState((current) => ({ ...current, error: apiError(error) })); } };
+  const cancel = (trip) => {
+    setState((current) => ({ ...current, error: "" }));
+    setConfirmation({
+      title: `Cancel ${trip.route?.origin || "this"} → ${trip.route?.destination || "trip"}?`,
+      description: "Active tickets will be cancelled and refunds will be initiated for paid tickets. Seats will not be restored.",
+      confirmLabel: "Cancel trip",
+      action: async () => { const response = await api.put(`/api/trips/${trip._id}`, { status: "cancelled" }); setState((current) => ({ ...current, success: unwrap(response).message })); load(); },
+    });
+  };
+  const remove = (trip) => {
+    setState((current) => ({ ...current, error: "" }));
+    setConfirmation({
+      title: `Delete ${trip.route?.origin || "this"} → ${trip.route?.destination || "trip"}?`,
+      description: "This permanently removes the trip. Existing tickets remain but may no longer show trip details.",
+      confirmLabel: "Delete trip",
+      action: async () => { await api.delete(`/api/trips/${trip._id}`); load(); },
+    });
+  };
+  const runConfirmation = async () => {
+    try { return (await confirmation.action()) !== false; }
+    catch (error) { setState((current) => ({ ...current, error: apiError(error) })); return false; }
+  };
   const edit = (trip) => {
     setEditing(trip._id);
     setForm({
@@ -166,24 +234,25 @@ export function AdminTrips() {
     : null;
   const vehicleLabel = (vehicleType) => vehicleTypeOptions.find((option) => option.value === vehicleType)?.label;
   return <AdminPageLayout eyebrow="SCHEDULES" title="Trips"><Notice type="success">{state.success}</Notice><Notice>{state.error}</Notice><div className="admin-two-col">
-    <form className="admin-form" onSubmit={submit}><h2>{editing ? "Edit trip" : "Schedule a trip"}</h2>
-      <label className="field"><span>Route</span><select required value={form.route} onChange={(event) => setForm((current) => ({ ...current, route: event.target.value }))}><option value="">Select route</option>{routes.map((route) => <option value={route._id} key={route._id}>{route.origin} → {route.destination}</option>)}</select></label>
-      <label className="field"><span>Departure</span><input type="datetime-local" required value={form.departureTime} onChange={(event) => setForm((current) => ({ ...current, departureTime: event.target.value }))} /></label>
-      <label className="field"><span>Arrival</span><input type="datetime-local" required value={form.arrivalTime} onChange={(event) => setForm((current) => ({ ...current, arrivalTime: event.target.value }))} /></label>
+    <form className="admin-form" noValidate onSubmit={submit}><h2>{editing ? "Edit trip" : "Schedule a trip"}</h2>
+      <FormErrorSummary errors={fieldErrors} />
+      <label className="field"><span>Route</span><select name="route" aria-invalid={Boolean(fieldErrors.route)} aria-describedby={fieldErrors.route ? "trip-route-error" : undefined} required value={form.route} onChange={(event) => { setForm((current) => ({ ...current, route: event.target.value })); setFieldErrors((current) => ({ ...current, route: "" })); setState((current) => ({ ...current, error: "" })); }}><option value="">Select route</option>{routes.map((route) => <option value={route._id} key={route._id}>{route.origin} → {route.destination}</option>)}</select><FieldError id="trip-route-error" error={fieldErrors.route} /></label>
+      <label className="field"><span>Departure</span><input name="departureTime" data-label="Departure" aria-invalid={Boolean(fieldErrors.departureTime)} aria-describedby={fieldErrors.departureTime ? "trip-departure-error" : undefined} type="datetime-local" required value={form.departureTime} onChange={(event) => { setForm((current) => ({ ...current, departureTime: event.target.value })); setFieldErrors((current) => ({ ...current, departureTime: "" })); setState((current) => ({ ...current, error: "" })); }} /><FieldError id="trip-departure-error" error={fieldErrors.departureTime} /></label>
+      <label className="field"><span>Arrival</span><input name="arrivalTime" data-label="Arrival" aria-invalid={Boolean(fieldErrors.arrivalTime)} aria-describedby={fieldErrors.arrivalTime ? "trip-arrival-error" : undefined} type="datetime-local" required value={form.arrivalTime} onChange={(event) => { setForm((current) => ({ ...current, arrivalTime: event.target.value })); setFieldErrors((current) => ({ ...current, arrivalTime: "" })); setState((current) => ({ ...current, error: "" })); }} /><FieldError id="trip-arrival-error" error={fieldErrors.arrivalTime} /></label>
       <label className="field"><span>Vehicle / seat layout</span><select value={form.vehicleType} onChange={(event) => { const vehicleType = event.target.value; const vehicle = vehicleType && vehicleType !== "legacy" ? expandVehicleLayout(vehicleType) : null; setForm((current) => ({ ...current, vehicleType, availableSeats: vehicle?.passengerCapacity ?? current.availableSeats })); }}><option value="">No assigned seat map</option>{vehicleTypeOptions.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}{form.vehicleType === "legacy" && <option value="legacy">Existing custom layout ({form.seatRows} × {form.seatColumns})</option>}</select></label>
       {selectedVehicle ? (
         <p className="field-hint">{selectedVehicle.passengerCapacity} passenger seats · Driver seat excluded. Passenger seat numbers and map are generated from this vehicle selection.</p>
       ) : form.vehicleType === "legacy" ? (
         <p className="field-hint">This existing custom layout is retained for compatibility. Select a vehicle type only if its seats match all existing tickets.</p>
       ) : (
-        <label className="field"><span>Passenger capacity</span><input type="number" min="0" step="1" required value={form.availableSeats} onChange={(event) => setForm((current) => ({ ...current, availableSeats: event.target.value }))} /></label>
+        <label className="field"><span>Passenger capacity</span><input name="availableSeats" data-label="Passenger capacity" aria-invalid={Boolean(fieldErrors.availableSeats)} aria-describedby={fieldErrors.availableSeats ? "trip-seats-error" : undefined} type="number" min="0" step="1" required value={form.availableSeats} onChange={(event) => { setForm((current) => ({ ...current, availableSeats: event.target.value })); setFieldErrors((current) => ({ ...current, availableSeats: "" })); setState((current) => ({ ...current, error: "" })); }} /><FieldError id="trip-seats-error" error={fieldErrors.availableSeats} /></label>
       )}
       <label className="field"><span>Status</span><select value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))}><option value="scheduled">scheduled</option><option value="completed">completed</option><option value="cancelled">cancelled</option></select></label>
       <p className="field-hint">Scheduled trips are automatically marked completed when their arrival time is reached. Only admins can change trip status.</p>
-      <button type="submit" className="button button-primary" disabled={state.saving}>{state.saving ? "Saving..." : editing ? "Update trip" : "Create trip"}</button>{editing && <button type="button" className="button button-quiet" onClick={() => { setEditing(null); setForm(blankTrip); }}>Cancel edit</button>}
+      <button type="submit" className="button button-primary" disabled={state.saving}>{state.saving ? <InlineLoading label="Saving trip..." /> : editing ? "Update trip" : "Create trip"}</button>{editing && <button type="button" className="button button-quiet" onClick={() => { setEditing(null); setForm(blankTrip); }}>Cancel edit</button>}
     </form>
-    <div className="admin-list">{state.loading ? <LoadingState label="Loading trips..." /> : trips.length ? trips.map((trip) => <article className="admin-row" key={trip._id}><div><strong>{trip.route?.origin} → {trip.route?.destination}</strong><span>{date(trip.departureTime)} · {Math.max(0, (trip.totalSeats ?? trip.availableSeats) - trip.availableSeats)} sold / {trip.totalSeats ?? trip.availableSeats} passenger seats{trip.vehicleType ? ` · ${vehicleLabel(trip.vehicleType)}` : trip.seatLayout ? ` · Custom map ${trip.seatLayout.rows}×${trip.seatLayout.columns}` : ""} · {money(trip.route?.fare)}</span></div><div className="row-actions"><StatusBadge value={trip.status} /><button type="button" onClick={() => edit(trip)}>Edit</button><button type="button" onClick={() => remove(trip._id)}>Delete</button>{trip.status === "scheduled" && <button type="button" onClick={() => cancel(trip)}>Cancel trip</button>}</div></article>) : <EmptyState title="No trips scheduled">Schedule a trip for passengers.</EmptyState>}<Pagination page={page} pages={pages} onChange={setPage} /></div>
-  </div></AdminPageLayout>;
+    <div className="admin-list">{state.loading ? <LoadingState label="Loading trips..." /> : trips.length ? trips.map((trip) => <article className="admin-row" key={trip._id}><div><strong>{trip.route?.origin} → {trip.route?.destination}</strong><span>{date(trip.departureTime)} · {Math.max(0, (trip.totalSeats ?? trip.availableSeats) - trip.availableSeats)} sold / {trip.totalSeats ?? trip.availableSeats} passenger seats{trip.vehicleType ? ` · ${vehicleLabel(trip.vehicleType)}` : trip.seatLayout ? ` · Custom map ${trip.seatLayout.rows}×${trip.seatLayout.columns}` : ""} · {money(trip.route?.fare)}</span></div><div className="row-actions"><StatusBadge value={trip.status} /><button type="button" onClick={() => edit(trip)}>Edit</button><button type="button" onClick={() => remove(trip)}>Delete</button>{trip.status === "scheduled" && <button type="button" onClick={() => cancel(trip)}>Cancel trip</button>}</div></article>) : <EmptyState title="No trips scheduled">Schedule a trip for passengers.</EmptyState>}<Pagination page={page} pages={pages} onChange={setPage} /></div>
+  </div><ConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} description={confirmation?.description} confirmLabel={confirmation?.confirmLabel} error={confirmation ? state.error : ""} onCancel={() => setConfirmation(null)} onConfirm={runConfirmation} /></AdminPageLayout>;
 }
 
 export function AdminTickets() {
@@ -193,7 +262,21 @@ export function AdminTickets() {
   useEffect(() => { load(); }, [page, filters]);
   useEffect(() => { api.get("/api/routes", { params: { limit: 100 } }).then((response) => setRoutes(unwrap(response).data || [])); }, []);
   const updateFilter = (key, value) => { setFilters((current) => ({ ...current, [key]: value })); setPage(1); };
-  const update = async (id, status) => { try { await api.patch(`/api/admin/tickets/${id}/status`, { status }); load(); } catch (error) { setState((current) => ({ ...current, error: apiError(error) })); } };
+  const [confirmation, setConfirmation] = useState(null);
+  const update = async (id, status) => { try { await api.patch(`/api/admin/tickets/${id}/status`, { status }); load(); return true; } catch (error) { setState((current) => ({ ...current, error: apiError(error) })); return false; } };
+  const requestStatus = (ticket, status) => {
+    if (status !== "cancelled") {
+      update(ticket._id, status);
+      return;
+    }
+    setState((current) => ({ ...current, error: "" }));
+    setConfirmation({
+      title: `Cancel ticket ${ticket.ticketReference}?`,
+      description: "This changes the ticket status to cancelled. It releases no seat unless the existing backend cancellation workflow completes.",
+      confirmLabel: "Cancel ticket",
+      action: () => update(ticket._id, status),
+    });
+  };
   const exportCsv = async () => { try { const response = await api.get("/api/admin/tickets/export.csv", { params, responseType: "blob" }); const url = URL.createObjectURL(response.data); const anchor = document.createElement("a"); anchor.href = url; anchor.download = "routely-tickets.csv"; anchor.click(); URL.revokeObjectURL(url); } catch (error) { setState((current) => ({ ...current, error: apiError(error) })); } };
   return <AdminPageLayout eyebrow="BOOKING OPERATIONS" title="Issued tickets"><Notice>{state.error}</Notice><div className="ticket-filters"><input aria-label="Search ticket reference or passenger email" placeholder="Reference or email" value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} /><select aria-label="Ticket status filter" value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}><option value="">All ticket statuses</option>{["pending", "active", "boarded", "used", "cancelled", "expired"].map((value) => <option key={value}>{value}</option>)}</select><select aria-label="Payment status filter" value={filters.paymentStatus} onChange={(event) => updateFilter("paymentStatus", event.target.value)}><option value="">All payment statuses</option>{["unpaid", "paid", "refunded", "refund_pending", "refund_failed"].map((value) => <option key={value}>{value}</option>)}</select><select aria-label="Route filter" value={filters.route} onChange={(event) => updateFilter("route", event.target.value)}><option value="">All routes</option>{routes.map((route) => <option value={route._id} key={route._id}>{route.origin} → {route.destination}</option>)}</select><label className="field"><span>From</span><input type="date" value={filters.startDate} onChange={(event) => updateFilter("startDate", event.target.value)} /></label><label className="field"><span>To</span><input type="date" value={filters.endDate} onChange={(event) => updateFilter("endDate", event.target.value)} /></label><button type="button" className="button button-quiet" onClick={exportCsv}>Export CSV</button></div>
     {state.loading ? <LoadingState label="Loading issued tickets..." /> : tickets.length ? <div className="admin-list">{tickets.map((ticket) => <article className="admin-row" key={ticket._id}><div><strong>{ticket.ticketReference}</strong><span>{ticket.user?.name} · {ticket.trip?.route?.origin} → {ticket.trip?.route?.destination} · {money(ticket.amount)} · Payment: {ticket.paymentStatus || "paid"}</span></div><select aria-label={`Ticket status for ${ticket.ticketReference}`} value={ticket.status} onChange={(event) => update(ticket._id, event.target.value)}><option value="pending" disabled>pending</option><option value="active" disabled>active</option><option value="boarded" disabled={ticket.status !== "active" || ticket.paymentStatus !== "paid"}>boarded</option><option value="used" disabled={ticket.status !== "boarded" || ticket.paymentStatus !== "paid"}>used</option><option value="cancelled" disabled={ticket.status !== "active" || ticket.paymentStatus !== "paid"}>cancelled</option><option value="expired" disabled>expired</option></select></article>)}</div> : <EmptyState title="No tickets match these filters">Adjust filters or clear your search.</EmptyState>}<Pagination page={page} pages={pages} onChange={setPage} />

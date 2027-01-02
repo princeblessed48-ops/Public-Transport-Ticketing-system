@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, Link, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
+import { BackToTop, FloatingContact, PageScrollProgress } from "./components/layout/PageUtilities";
 import { ProtectedRoute, AdminRoute, BoardingStaffRoute } from "./components/common/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import ErrorBoundary from "./components/common/ErrorBoundary";
@@ -12,6 +13,7 @@ import PaymentCallback from "./pages/public/PaymentCallback";
 import TicketDetail from "./pages/passenger/TicketDetail";
 import Profile from "./pages/passenger/Profile";
 import { PrivacyPolicy, TermsOfService, RefundPolicy, TermsAcceptanceGate } from "./pages/public/LegalPages";
+import FAQ from "./pages/public/FAQ";
 const ValidateTickets = lazy(() => import("./pages/admin/ValidateTickets"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 import {
@@ -41,8 +43,10 @@ export default function App() {
       <AuthProvider>
         <ErrorBoundary>
           <div className="app-shell">
+          <a className="skip-link" href="#main-content">Skip to content</a>
           <Navbar />
-          <div className="app-main">
+          <PageScrollProgress />
+          <div id="main-content" className="app-main" tabIndex="-1">
             <PageTitleSync />
             <ApiWarmupNotice />
             <Routes>
@@ -50,6 +54,7 @@ export default function App() {
               <Route path="/privacy" element={<PrivacyPolicy />} />
               <Route path="/terms" element={<TermsOfService />} />
               <Route path="/refund-policy" element={<RefundPolicy />} />
+              <Route path="/faq" element={<FAQ />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -82,6 +87,8 @@ export default function App() {
             <TermsAcceptanceGate />
           </div>
           <Footer />
+          <BackToTop />
+          <FloatingContact />
           </div>
         </ErrorBoundary>
       </AuthProvider>

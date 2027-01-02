@@ -21,6 +21,7 @@ export default function Footer() {
             <nav>
               <Link to="/">Home</Link>
               <Link to="/trips">Find a Trip</Link>
+              <Link to="/faq">FAQ</Link>
               <Link to="/tickets">My Tickets</Link>
               <Link to="/login">Log in</Link>
             </nav>

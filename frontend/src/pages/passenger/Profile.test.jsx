@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../context/AuthContext";
 import api from "../../services/api";
 import Profile from "./Profile";
 
+afterEach(cleanup);
+
 vi.mock("../../services/api", () => ({
-  default: { get: vi.fn(), post: vi.fn() },
+  default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
   apiError: (error) => error.message,
   unwrap: (response) => response.data,
 }));
@@ -20,6 +22,7 @@ describe("Profile password change", () => {
     localStorage.setItem("transport_user", JSON.stringify(currentUser));
     vi.clearAllMocks();
     api.get.mockResolvedValue({ data: { success: true, message: "Profile retrieved", data: currentUser } });
+    api.delete.mockResolvedValue({ data: { success: true, message: "Account deleted", data: null } });
     api.post.mockResolvedValue({
       data: {
         success: true,
@@ -49,5 +52,26 @@ describe("Profile password change", () => {
       newPassword: "NewPassword123",
     }));
     await waitFor(() => expect(localStorage.getItem("transport_token")).toBe("fresh-token"));
+  });
+
+  it("reveals password fields and requires typed DELETE before the confirmation dialog", async () => {
+    render(<MemoryRouter><AuthProvider><Profile /></AuthProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Your profile" });
+
+    const currentPasswords = screen.getAllByLabelText("Current password");
+    expect(currentPasswords[0]).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getAllByRole("button", { name: "Show current password" })[0]);
+    expect(currentPasswords[0]).toHaveAttribute("type", "text");
+
+    fireEvent.change(currentPasswords[0], { target: { value: "CurrentPass123" } });
+    fireEvent.change(screen.getByLabelText("Type DELETE to confirm"), { target: { value: "DELETE" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+
+    expect(await screen.findByRole("alertdialog", { name: "Delete your account?" })).toBeInTheDocument();
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/auth/me", {
+      data: { currentPassword: "CurrentPass123", confirmation: "DELETE" },
+    }));
   });
 });

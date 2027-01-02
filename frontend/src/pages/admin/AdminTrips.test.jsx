@@ -1,17 +1,19 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { AdminTrips } from "./AdminPages";
 
-const { apiGet, apiPost } = vi.hoisted(() => ({
+const { apiGet, apiPost, apiPut } = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  apiPut: vi.fn(),
 }));
 
 vi.mock("../../services/api", () => ({
   default: {
     get: apiGet,
     post: apiPost,
+    put: apiPut,
   },
   apiError: () => "Request failed",
   unwrap: (response) => response.data,
@@ -44,6 +46,7 @@ describe("AdminTrips vehicle selection", () => {
   beforeEach(() => {
     apiGet.mockReset();
     apiPost.mockReset();
+    apiPut.mockReset();
     apiGet.mockImplementation((url) => Promise.resolve(url === "/api/routes" ? routeResponse : tripsResponse));
   });
 
@@ -72,6 +75,40 @@ describe("AdminTrips vehicle selection", () => {
         vehicleType: "sharon-12",
         availableSeats: 11,
       }));
+    });
+  });
+
+  it("keeps the cancellation confirmation open when saving the cancelled status fails", async () => {
+    const existingTripResponse = {
+      data: {
+        success: true,
+        message: "Trips retrieved",
+        data: [{
+          _id: "trip-1",
+          route: { _id: "route-1", origin: "Lagos", destination: "Ibadan", fare: 2500 },
+          departureTime: "2026-12-20T10:00:00.000Z",
+          arrivalTime: "2026-12-20T12:00:00.000Z",
+          availableSeats: 11,
+          vehicleType: "sharon-12",
+          status: "scheduled",
+        }],
+        meta: { pages: 1 },
+      },
+    };
+    apiGet.mockImplementation((url) => Promise.resolve(url === "/api/routes" ? routeResponse : existingTripResponse));
+    apiPut.mockRejectedValue(new Error("network error"));
+    renderAdminTrips();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "cancelled" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update trip" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel trip" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+      expect(within(dialog).getByRole("alert")).toHaveTextContent("Request failed");
     });
   });
 });

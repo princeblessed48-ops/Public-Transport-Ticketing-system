@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TicketDetail from "./TicketDetail";
 
 const { apiGet } = vi.hoisted(() => ({ apiGet: vi.fn() }));
@@ -11,6 +11,8 @@ vi.mock("../../services/api", () => ({
 }));
 
 describe("TicketDetail", () => {
+  afterEach(() => cleanup());
+
   beforeEach(() => {
     const futureDeparture = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const futureArrival = new Date(futureDeparture.getTime() + 2 * 60 * 60 * 1000);
@@ -20,7 +22,9 @@ describe("TicketDetail", () => {
         message: "Ticket retrieved",
         data: {
           _id: "ticket-123",
+          bookingId: "booking-123",
           ticketReference: "RT-123",
+          paymentReference: "pay-ref-123",
           amount: 1250,
           status: "active",
           paymentStatus: "paid",
@@ -47,6 +51,25 @@ describe("TicketDetail", () => {
     expect(screen.getByText("RT-123")).toBeInTheDocument();
     expect(await screen.findByRole("timer", { name: "Time until departure" })).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith("/api/tickets/ticket-123");
+  });
+
+  it("copies the booking ID and payment reference", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(
+      <MemoryRouter initialEntries={["/tickets/ticket-123"]}>
+        <Routes>
+          <Route path="/tickets/:id" element={<TicketDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Copy booking ID" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy payment reference" }));
+
+    expect(writeText).toHaveBeenNthCalledWith(1, "booking-123");
+    expect(writeText).toHaveBeenNthCalledWith(2, "pay-ref-123");
+    expect(await screen.findByText("Payment reference copied.")).toBeInTheDocument();
   });
 
   it("warns that a missed departure is not refundable", async () => {

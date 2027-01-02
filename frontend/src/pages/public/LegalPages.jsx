@@ -4,13 +4,15 @@ import api, { apiError, unwrap } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import Notice from "../../components/common/Notice";
 
+const legalLastUpdated = "2 January 2027";
+
 function OwnerConfirm({ children }) {
   return <strong className="owner-confirm">[OWNER TO CONFIRM: {children}]</strong>;
 }
 
 function LegalShell({ eyebrow, title, legalConfig, children }) {
   const effectiveDate = legalConfig?.effectiveDate ? new Date(`${legalConfig.effectiveDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "unavailable";
-  return <main className="page-shell narrow legal-page"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="legal-meta">Effective {effectiveDate} · Version {legalConfig?.legalVersion || "unavailable"}</p>{children}</main>;
+  return <main className="page-shell narrow legal-page"><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="legal-meta">Effective {effectiveDate} · Version {legalConfig?.legalVersion || "unavailable"} · Last updated {legalLastUpdated}</p>{children}</main>;
 }
 
 function useLegalConfig() {

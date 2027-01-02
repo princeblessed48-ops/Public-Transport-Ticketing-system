@@ -3,6 +3,7 @@ import api, { apiError, unwrap } from "../../services/api";
 import Notice from "../../components/common/Notice";
 import { EmptyState, LoadingState } from "../../components/common/PageStates";
 import Sidebar from "../../components/layout/Sidebar";
+import ConfirmDialog from "../../components/common/ConfirmDialog";
 
 function Pagination({ page, pages, onChange }) {
   if (pages <= 1) return null;
@@ -14,6 +15,7 @@ export default function AdminUsers() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
+  const [confirmation, setConfirmation] = useState(null);
   const [state, setState] = useState({ loading: true, error: "", success: "", saving: null });
 
   const load = () => {
@@ -30,16 +32,31 @@ export default function AdminUsers() {
 
   useEffect(() => { load(); }, [page, search]);
 
-  const changeRole = async (user, role) => {
-    if (user.role === "admin" && role !== "admin" && !window.confirm(`Demote ${user.name}? Ensure another admin remains available.`)) return;
+  const updateRole = async (user, role) => {
     setState((current) => ({ ...current, saving: user._id, error: "", success: "" }));
     try {
       const response = unwrap(await api.patch(`/api/admin/users/${user._id}/role`, { role }));
       setState((current) => ({ ...current, saving: null, success: response.message }));
       load();
+      return true;
     } catch (error) {
       setState((current) => ({ ...current, saving: null, error: apiError(error) }));
+      return false;
     }
+  };
+
+  const changeRole = (user, role) => {
+    if (user.role === "admin" && role !== "admin") {
+      setState((current) => ({ ...current, error: "" }));
+      setConfirmation({
+        title: `Change ${user.name}'s role?`,
+        description: `This removes admin access for ${user.name}. Ensure another admin remains available before continuing.`,
+        confirmLabel: "Change role",
+        action: () => updateRole(user, role),
+      });
+      return;
+    }
+    updateRole(user, role);
   };
 
   return (
@@ -60,6 +77,8 @@ export default function AdminUsers() {
         </tbody></table></div>
       ) : <EmptyState title="No users found">Try a different search.</EmptyState>}
       {!state.loading && <Pagination page={page} pages={pages} onChange={setPage} />}
-    </main></div>
+    </main>
+      <ConfirmDialog open={Boolean(confirmation)} title={confirmation?.title} description={confirmation?.description} confirmLabel={confirmation?.confirmLabel} error={confirmation ? state.error : ""} onCancel={() => setConfirmation(null)} onConfirm={() => confirmation.action()} />
+    </div>
   );
 }
